@@ -1,0 +1,376 @@
+openapi: 3.0.3
+info:
+  title: CourtLine API
+  version: 1.0.0
+  description: |
+    HTTP API for the CourtLine booking app. Every JSON success body wraps its
+    payload in `data`, except endpoints noted below. Errors return `{"error": "..."}`.
+    Authenticated endpoints take `Authorization: Bearer <access token>`.
+
+    The refresh token is never in a JSON body. It is an HttpOnly cookie named
+    `refresh_token` on path `/auth`, set by `/auth/exchange` and `/auth/refresh`.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: auth
+  - name: courts
+  - name: bookings
+  - name: admin
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      responses:
+        "200":
+          description: Service is up.
+
+  /auth/google:
+    get:
+      tags: [auth]
+      summary: Start Google OAuth
+      description: Sets the `oauth_state` cookie and redirects to Google.
+      responses:
+        "307":
+          description: Redirect to Google.
+
+  /auth/google/callback:
+    get:
+      tags: [auth]
+      summary: Google OAuth callback
+      description: Validates `state`, upserts the user, and redirects the browser to the frontend with a single-use `code`.
+      parameters:
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "307":
+          description: Redirect to the frontend callback page with `?code=`.
+
+  /auth/exchange:
+    post:
+      tags: [auth]
+      summary: Exchange a one-time code for a session
+      description: The code is single-use and expires after 5 minutes. Sets the `refresh_token` cookie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: Access token issued. Refresh token set as a cookie.
+          headers:
+            Set-Cookie:
+              description: refresh_token=...; HttpOnly; Path=/auth
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate the session
+      description: Reads the `refresh_token` cookie. The presented token is deleted and a new one is set. A token sent in the body is ignored.
+      responses:
+        "200":
+          description: New access token. Rotated refresh cookie set.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token: { type: string }
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Current user
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: The authenticated user.
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke every session for the user
+      description: Deletes all refresh tokens, clears the cookie, and blacklists the current access token.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Logged out.
+        "401":
+          $ref: "#/components/responses/Error"
+
+  /api/courts:
+    get:
+      tags: [courts]
+      summary: List courts
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: A page of courts ordered by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Court" }
+    post:
+      tags: [admin]
+      summary: Create a court
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourtInput" }
+      responses:
+        "201":
+          description: Court created.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+
+  /api/courts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [courts]
+      summary: Get a court
+      responses:
+        "200":
+          description: The court.
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      tags: [admin]
+      summary: Update a court
+      description: Omitting `isAvailable` keeps the stored value.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CourtUpdateInput" }
+      responses:
+        "200":
+          description: Court updated.
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [admin]
+      summary: Delete a court
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Court deleted.
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /api/courts/{id}/bookings:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [bookings]
+      summary: Public booking slots for a court
+      description: Returns only non-personal fields (no customer name or phone). Use `date` to get one day.
+      parameters:
+        - { name: date, in: query, required: false, schema: { type: string, format: date, example: "2030-01-15" } }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: A page of public booking views.
+        "400":
+          $ref: "#/components/responses/Error"
+
+  /api/bookings:
+    post:
+      tags: [bookings]
+      summary: Book a court
+      description: |
+        Rejects overlapping bookings. Writes are rate limited to 30 per minute per IP.
+        A conflict returns 409 with the conflicting time range when the application
+        can see it, or a generic 409 when the database rejects the slot.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BookingInput" }
+      responses:
+        "201":
+          description: Booking created (status `pending`).
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [bookings]
+      summary: The current user's bookings
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: A page of the user's bookings.
+
+  /api/bookings/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [bookings]
+      summary: Cancel your booking
+      description: Only the owner can cancel. Completed bookings cannot be cancelled. Writes are rate limited.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Booking cancelled.
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+
+  /api/admin/bookings:
+    get:
+      tags: [admin]
+      summary: All bookings
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: A page of every booking.
+        "403":
+          $ref: "#/components/responses/Error"
+
+  /api/admin/bookings/{id}/status:
+    patch:
+      tags: [admin]
+      summary: Confirm or complete a booking
+      description: Transitions are pending to confirmed or completed, and confirmed to completed. Concurrent changes return 409. Each change is audit-logged.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [confirmed, completed] }
+      responses:
+        "200":
+          description: Status updated.
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size. Default 50, maximum 100. Invalid values fall back to the default.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Number of items to skip. Invalid values fall back to 0.
+      schema: { type: integer, minimum: 0, default: 0 }
+  responses:
+    Error:
+      description: Error response.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string }
+  schemas:
+    Court:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        type: { type: string }
+        location: { type: string }
+        description: { type: string }
+        pricePerHour: { type: number }
+        imageUrl: { type: string }
+        facilities: { type: array, items: { type: string } }
+        isAvailable: { type: boolean }
+    CourtInput:
+      type: object
+      required: [name, type, location, pricePerHour]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        location: { type: string }
+        description: { type: string }
+        pricePerHour: { type: number }
+        imageUrl: { type: string }
+        facilities: { type: array, items: { type: string } }
+    CourtUpdateInput:
+      allOf:
+        - $ref: "#/components/schemas/CourtInput"
+        - type: object
+          properties:
+            isAvailable: { type: boolean, description: "Omit to keep the stored value." }
+    BookingInput:
+      type: object
+      required: [courtId, customerName, customerPhone, date, startTime, endTime]
+      properties:
+        courtId: { type: string }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        date: { type: string, format: date, example: "2030-01-15" }
+        startTime: { type: string, example: "18:00", description: "HH:MM, 24-hour" }
+        endTime: { type: string, example: "20:00", description: "HH:MM, after startTime; 24:00 is not accepted" }
