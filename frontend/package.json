@@ -7,12 +7,14 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "nuxt": "^3.21.11",
     "typescript": "~5.6.0",
+    "vitest": "5.1.0",
     "vue": "^3.5.46",
     "vue-router": "^4.6.5",
     "vue-tsc": "^3.3.14"
