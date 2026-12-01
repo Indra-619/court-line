@@ -4,6 +4,8 @@ import (
 	"log"
 	"os"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/Indra-619/court-line/backend/internal/database"
 	"github.com/Indra-619/court-line/backend/internal/handlers"
 	"github.com/Indra-619/court-line/backend/internal/infrastructure"
@@ -13,6 +15,12 @@ import (
 )
 
 func main() {
+	// Gin defaults to debug mode, which logs every route and request detail.
+	// Use release mode unless GIN_MODE explicitly asks for something else.
+	if os.Getenv("GIN_MODE") == "" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
