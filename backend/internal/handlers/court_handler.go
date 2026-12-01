@@ -90,6 +90,7 @@ func (h *CourtHandler) CreateCourt(c *gin.Context) {
 		return
 	}
 
+	auditAdmin(c, "court.create", court.ID)
 	c.JSON(http.StatusCreated, gin.H{"data": court})
 }
 
@@ -148,6 +149,7 @@ func (h *CourtHandler) UpdateCourt(c *gin.Context) {
 		return
 	}
 
+	auditAdmin(c, "court.update", idParam)
 	c.JSON(http.StatusOK, gin.H{"message": "Court updated successfully"})
 }
 
@@ -171,5 +173,6 @@ func (h *CourtHandler) DeleteCourt(c *gin.Context) {
 		return
 	}
 
+	auditAdmin(c, "court.delete", idParam)
 	c.JSON(http.StatusOK, gin.H{"message": "Court deleted successfully"})
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 
 	"github.com/gin-gonic/gin"
@@ -16,6 +17,9 @@ import (
 )
 
 func main() {
+	// Structured logs: one JSON object per line, which audit entries rely on.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
 	// Gin defaults to debug mode, which logs every route and request detail.
 	// Use release mode unless GIN_MODE explicitly asks for something else.
 	if os.Getenv("GIN_MODE") == "" {

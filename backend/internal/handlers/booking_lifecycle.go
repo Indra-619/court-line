@@ -136,6 +136,7 @@ func (h *BookingHandler) UpdateBookingStatus(c *gin.Context) {
 		return
 	}
 	booking.Status = target
+	auditAdmin(c, "booking.status:"+string(target), idParam)
 	c.JSON(http.StatusOK, gin.H{"data": booking})
 }
 
