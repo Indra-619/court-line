@@ -19,6 +19,10 @@ RUN chown -R node:node /app/.output
 
 USER node
 
+# Standalone image health (compose overrides this). Port follows PORT, default 3000.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:${PORT:-3000}/ >/dev/null || exit 1
+
 EXPOSE 3000
 
 ENV NODE_ENV=production
