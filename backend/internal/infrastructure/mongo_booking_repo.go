@@ -172,23 +172,25 @@ func (r *MongoBookingRepository) Update(ctx context.Context, booking *entity.Boo
 	return nil
 }
 
-func (r *MongoBookingRepository) UpdateStatus(ctx context.Context, id string, status entity.BookingStatus) error {
+func (r *MongoBookingRepository) UpdateStatus(ctx context.Context, id string, from, to entity.BookingStatus) error {
 	objID, err := parseID(id)
 	if err != nil {
 		return err
 	}
+	// Conditional write: only matches while the stored status is still `from`.
+	filter := bson.M{"_id": objID, "status": models.BookingStatus(from)}
 	update := bson.M{
 		"$set": bson.M{
-			"status":    models.BookingStatus(status),
+			"status":    models.BookingStatus(to),
 			"updatedAt": time.Now(),
 		},
 	}
-	res, err := r.coll.UpdateOne(ctx, bson.M{"_id": objID}, update)
+	res, err := r.coll.UpdateOne(ctx, filter, update)
 	if err != nil {
 		return err
 	}
 	if res.MatchedCount == 0 {
-		return repository.ErrNotFound
+		return repository.ErrConflict
 	}
 	return nil
 }

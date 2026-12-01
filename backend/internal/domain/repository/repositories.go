@@ -18,6 +18,10 @@ var (
 	// ErrInvalidID is returned when an identifier cannot be parsed
 	// (e.g. a string that is not a 24-character hex ObjectID).
 	ErrInvalidID = errors.New("invalid id")
+	// ErrConflict is returned when a conditional write found the document
+	// in a different state than the caller expected (e.g. a concurrent
+	// status change).
+	ErrConflict = errors.New("conflict")
 )
 
 type CourtRepository interface {
@@ -39,9 +43,10 @@ type BookingRepository interface {
 	FindActiveByCourtAndDate(ctx context.Context, courtID, date string) ([]*entity.Booking, error)
 	Create(ctx context.Context, booking *entity.Booking) error
 	Update(ctx context.Context, booking *entity.Booking) error
-	// UpdateStatus changes only the status field; lifecycle transitions
-	// are validated by the handler before calling this.
-	UpdateStatus(ctx context.Context, id string, status entity.BookingStatus) error
+	// UpdateStatus changes only the status field, and only while the stored
+	// status still equals from. Returns ErrConflict if it has changed, which
+	// prevents a stale read from overwriting a concurrent transition.
+	UpdateStatus(ctx context.Context, id string, from, to entity.BookingStatus) error
 }
 
 type UserRepository interface {

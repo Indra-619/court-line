@@ -1,7 +1,9 @@
 package handlers
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -134,6 +136,19 @@ func TestAdminStatusTransitions(t *testing.T) {
 		if w.Code != tc.expect {
 			t.Errorf("%s -> %s: expected %d, got %d (body: %s)", tc.from, tc.to, tc.expect, w.Code, w.Body.String())
 		}
+	}
+}
+
+// A transition based on a stale read must not overwrite a concurrent change:
+// the booking was cancelled after the caller read it as pending.
+func TestUpdateStatusRejectsStaleFrom(t *testing.T) {
+	bookings, id, _ := seedLifecycleBooking(t, entity.BookingStatusCancelled)
+	err := bookings.UpdateStatus(context.Background(), id, entity.BookingStatusPending, entity.BookingStatusConfirmed)
+	if !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("expected ErrConflict for stale from-status, got %v", err)
+	}
+	if bookings.Bookings[0].Status != entity.BookingStatusCancelled {
+		t.Errorf("stale write must not resurrect a cancelled booking, got %s", bookings.Bookings[0].Status)
 	}
 }
 

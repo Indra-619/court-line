@@ -75,7 +75,11 @@ func (h *BookingHandler) CancelBooking(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
-	if err := h.bookings.UpdateStatus(ctx, idParam, entity.BookingStatusCancelled); err != nil {
+	if err := h.bookings.UpdateStatus(ctx, idParam, booking.Status, entity.BookingStatusCancelled); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Booking status changed, please refresh and retry"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to cancel booking"})
 		return
 	}
@@ -123,7 +127,11 @@ func (h *BookingHandler) UpdateBookingStatus(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
-	if err := h.bookings.UpdateStatus(ctx, idParam, target); err != nil {
+	if err := h.bookings.UpdateStatus(ctx, idParam, booking.Status, target); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Booking status changed, please refresh and retry"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update booking status"})
 		return
 	}
