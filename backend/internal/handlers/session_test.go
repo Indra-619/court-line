@@ -14,8 +14,20 @@ import (
 	"github.com/Indra-619/court-line/backend/internal/domain/entity"
 )
 
+// refreshCookie returns the refresh token cookie set by a response.
+func refreshCookie(t *testing.T, w *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, ck := range w.Result().Cookies() {
+		if ck.Name == refreshCookieName {
+			return ck
+		}
+	}
+	t.Fatal("expected a refresh_token cookie in the response")
+	return nil
+}
+
 // exchangeForRefresh runs the exchange flow and returns the refresh
-// token issued alongside the JWT.
+// token issued in the cookie.
 func exchangeForRefresh(t *testing.T, h *AuthHandler, userID string) string {
 	t.Helper()
 	r := authTestRouter(h, primitive.NewObjectID())
@@ -31,29 +43,34 @@ func exchangeForRefresh(t *testing.T, h *AuthHandler, userID string) string {
 		t.Fatalf("exchange expected 200, got %d (body %s)", w.Code, w.Body.String())
 	}
 	var parsed struct {
-		Data struct {
-			Token        string `json:"token"`
-			RefreshToken string `json:"refreshToken"`
-		} `json:"data"`
+		Data map[string]interface{} `json:"data"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
 		t.Fatalf("invalid exchange JSON: %v", err)
 	}
-	if parsed.Data.Token == "" {
+	if tok, _ := parsed.Data["token"].(string); tok == "" {
 		t.Fatal("expected data.token in exchange response")
 	}
-	if parsed.Data.RefreshToken == "" {
-		t.Fatal("expected data.refreshToken in exchange response")
+	if _, leaked := parsed.Data["refreshToken"]; leaked {
+		t.Fatal("refresh token must not appear in the JSON body")
 	}
-	return parsed.Data.RefreshToken
+	ck := refreshCookie(t, w)
+	if !ck.HttpOnly {
+		t.Error("refresh cookie must be HttpOnly")
+	}
+	if ck.Path != refreshCookiePath {
+		t.Errorf("refresh cookie path must be %s, got %s", refreshCookiePath, ck.Path)
+	}
+	return ck.Value
 }
 
 func postRefresh(t *testing.T, h *AuthHandler, refreshToken string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := authTestRouter(h, primitive.NewObjectID())
-	body := `{"refreshToken":"` + refreshToken + `"}`
-	req := httptest.NewRequest(http.MethodPost, "/refresh", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
+	req := httptest.NewRequest(http.MethodPost, "/refresh", nil)
+	if refreshToken != "" {
+		req.AddCookie(&http.Cookie{Name: refreshCookieName, Value: refreshToken})
+	}
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	return w
@@ -104,18 +121,19 @@ func TestRefreshHappyPathRotatesToken(t *testing.T) {
 		t.Fatalf("refresh expected 200, got %d (body %s)", w.Code, w.Body.String())
 	}
 	var parsed struct {
-		Data struct {
-			Token        string `json:"token"`
-			RefreshToken string `json:"refreshToken"`
-		} `json:"data"`
+		Data map[string]interface{} `json:"data"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &parsed); err != nil {
 		t.Fatalf("invalid refresh JSON: %v", err)
 	}
-	if parsed.Data.Token == "" || parsed.Data.RefreshToken == "" {
-		t.Fatal("expected both token and refreshToken in refresh response")
+	if tok, _ := parsed.Data["token"].(string); tok == "" {
+		t.Fatal("expected a new access token in refresh response")
 	}
-	if parsed.Data.RefreshToken == old {
+	if _, leaked := parsed.Data["refreshToken"]; leaked {
+		t.Fatal("refresh token must not appear in the JSON body")
+	}
+	rotated := refreshCookie(t, w).Value
+	if rotated == old {
 		t.Error("refresh token must rotate to a new value")
 	}
 
@@ -125,7 +143,7 @@ func TestRefreshHappyPathRotatesToken(t *testing.T) {
 	}
 
 	// The new token works.
-	if w := postRefresh(t, h, parsed.Data.RefreshToken); w.Code != http.StatusOK {
+	if w := postRefresh(t, h, rotated); w.Code != http.StatusOK {
 		t.Errorf("expected 200 with the rotated token, got %d", w.Code)
 	}
 }
@@ -189,15 +207,24 @@ func TestRefreshMissingUserRejected(t *testing.T) {
 	}
 }
 
-func TestRefreshInvalidBodyRejected(t *testing.T) {
+func TestRefreshWithoutCookieRejected(t *testing.T) {
 	h, _, _, _ := newSessionTestHandler()
+	if w := postRefresh(t, h, ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when the refresh cookie is missing, got %d", w.Code)
+	}
+}
+
+// A token sent in the JSON body is no longer accepted: only the cookie counts.
+func TestRefreshBodyTokenIgnored(t *testing.T) {
+	h, _, _, _ := newSessionTestHandler()
+	raw := exchangeForRefresh(t, h, primitive.NewObjectID().Hex())
 	r := authTestRouter(h, primitive.NewObjectID())
-	req := httptest.NewRequest(http.MethodPost, "/refresh", strings.NewReader(`{}`))
+	req := httptest.NewRequest(http.MethodPost, "/refresh", strings.NewReader(`{"refreshToken":"`+raw+`"}`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401 for missing refreshToken, got %d", w.Code)
+		t.Fatalf("expected 401 when the token is only in the body, got %d", w.Code)
 	}
 }
 

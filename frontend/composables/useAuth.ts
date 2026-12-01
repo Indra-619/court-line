@@ -12,10 +12,11 @@ export interface User {
     updatedAt?: string
 }
 
+// The refresh token travels only in an HttpOnly cookie set by the API, so
+// page scripts never see it. Requests that rely on it send credentials.
 interface SessionTokens {
     data: {
         token: string
-        refreshToken: string
     }
 }
 
@@ -35,7 +36,6 @@ type AuthFetchOptions = Omit<FetchOptions, 'method'> & { method?: HttpMethod }
 export const useAuth = () => {
     const user = useState<User | null>('user', () => null)
     const token = useState<string>('token', () => '')
-    const refreshToken = useState<string>('refreshToken', () => '')
     const isLoggedIn = computed(() => !!token.value && !!user.value)
 
     const config = useRuntimeConfig()
@@ -44,26 +44,18 @@ export const useAuth = () => {
     const initAuth = () => {
         if (import.meta.client) {
             const savedToken = localStorage.getItem('auth_token')
-            const savedRefreshToken = localStorage.getItem('auth_refresh_token')
             if (savedToken) {
                 token.value = savedToken
-                refreshToken.value = savedRefreshToken || ''
                 fetchCurrentUser()
             }
         }
     }
 
     // Set tokens after OAuth callback or session refresh
-    const setToken = (newToken: string, newRefreshToken?: string) => {
+    const setToken = (newToken: string) => {
         token.value = newToken
         if (import.meta.client) {
             localStorage.setItem('auth_token', newToken)
-        }
-        if (newRefreshToken !== undefined) {
-            refreshToken.value = newRefreshToken
-            if (import.meta.client) {
-                localStorage.setItem('auth_refresh_token', newRefreshToken)
-            }
         }
         fetchCurrentUser()
     }
@@ -72,27 +64,22 @@ export const useAuth = () => {
     const clearAuthState = () => {
         user.value = null
         token.value = ''
-        refreshToken.value = ''
         if (import.meta.client) {
             localStorage.removeItem('auth_token')
-            localStorage.removeItem('auth_refresh_token')
         }
     }
 
-    // Exchange the refresh token for a new token pair (both are rotated)
+    // Rotate the session using the HttpOnly refresh cookie. The server
+    // rotates the cookie too, so a replayed cookie is rejected.
     const refreshSession = async (): Promise<boolean> => {
-        if (!refreshToken.value) return false
-
         try {
             const response = await $fetch<SessionTokens>(`${config.public.apiBase}/auth/refresh`, {
                 method: 'POST',
-                body: { refreshToken: refreshToken.value }
+                credentials: 'include'
             })
             token.value = response.data.token
-            refreshToken.value = response.data.refreshToken
             if (import.meta.client) {
                 localStorage.setItem('auth_token', response.data.token)
-                localStorage.setItem('auth_refresh_token', response.data.refreshToken)
             }
             return true
         } catch {
@@ -157,6 +144,7 @@ export const useAuth = () => {
             try {
                 await $fetch(`${config.public.apiBase}/auth/logout`, {
                     method: 'POST',
+                    credentials: 'include',
                     headers: {
                         Authorization: `Bearer ${token.value}`
                     }
@@ -179,7 +167,6 @@ export const useAuth = () => {
     return {
         user,
         token,
-        refreshToken,
         isLoggedIn,
         initAuth,
         setToken,

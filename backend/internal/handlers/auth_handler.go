@@ -209,32 +209,57 @@ func (h *AuthHandler) ExchangeToken(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"token": jwtToken, "refreshToken": refreshToken}})
+	setRefreshCookie(c, refreshToken, refreshTokenMaxAge)
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"token": jwtToken}})
 }
 
-// refreshRequest is the body of POST /auth/refresh.
-type refreshRequest struct {
-	RefreshToken string `json:"refreshToken" binding:"required"`
+// Refresh tokens live only in an HttpOnly cookie scoped to /auth. Page
+// scripts cannot read them, so an XSS payload cannot exfiltrate the
+// 30-day credential.
+const (
+	refreshCookieName = "refresh_token"
+	refreshCookiePath = "/auth"
+)
+
+// refreshTokenMaxAge matches the server-side TTL, in seconds.
+const refreshTokenMaxAge = int(30 * 24 * 60 * 60)
+
+// setRefreshCookie writes the refresh token cookie. Secure deployments are
+// cross-site (frontend and API on different domains), which requires
+// SameSite=None; otherwise Lax is enough and blocks cross-site sends.
+func setRefreshCookie(c *gin.Context, token string, maxAge int) {
+	sameSite := http.SameSiteLaxMode
+	if config.CookieSecure() {
+		sameSite = http.SameSiteNoneMode
+	}
+	c.SetSameSite(sameSite)
+	c.SetCookie(refreshCookieName, token, maxAge, refreshCookiePath, "", config.CookieSecure(), true)
 }
 
-// RefreshToken rotates a valid refresh token into a new JWT + refresh
-// token pair. The presented token is always deleted, so replaying it
-// after a successful rotation fails.
+// clearRefreshCookie expires the refresh token cookie in the browser.
+func clearRefreshCookie(c *gin.Context) {
+	setRefreshCookie(c, "", -1)
+}
+
+// RefreshToken rotates the refresh token in the cookie into a new JWT and
+// a new refresh cookie. The presented token is always deleted, so replaying
+// it after a successful rotation fails.
 func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 
-	var input refreshRequest
-	if err := c.ShouldBindJSON(&input); err != nil {
+	presented, err := c.Cookie(refreshCookieName)
+	if err != nil || presented == "" {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		return
 	}
 
-	tokenHash := sha256Hex(input.RefreshToken)
+	tokenHash := sha256Hex(presented)
 	// Rotate atomically: only one concurrent refresh can claim the
 	// token, and it is dead from this point on.
 	record, err := h.refreshTokens.FindAndDeleteByHash(ctx, tokenHash)
 	if err != nil {
+		clearRefreshCookie(c)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		return
 	}
@@ -242,6 +267,7 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	// Rebuild claims from the stored user; a deleted user loses access.
 	user, err := h.users.FindByID(ctx, record.UserID)
 	if err != nil {
+		clearRefreshCookie(c)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		return
 	}
@@ -258,7 +284,8 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"token": jwtToken, "refreshToken": newRefreshToken}})
+	setRefreshCookie(c, newRefreshToken, refreshTokenMaxAge)
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"token": jwtToken}})
 }
 
 // refreshTokenTTL is how long an issued refresh token stays valid.
@@ -328,6 +355,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log out"})
 		return
 	}
+	clearRefreshCookie(c)
 
 	// Blacklist the presented access token so it cannot be replayed
 	// for the rest of its lifetime. Absent jti (legacy tokens) is fine:

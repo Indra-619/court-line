@@ -43,15 +43,17 @@ onMounted(async () => {
   }
 
   try {
-    const response = await $fetch<{ data: { token: string; refreshToken: string } }>(
+    // credentials: 'include' lets the browser store the HttpOnly refresh cookie.
+    const response = await $fetch<{ data: { token: string } }>(
       `${config.public.apiBase}/auth/exchange`,
       {
         method: 'POST',
+        credentials: 'include',
         body: { code: code as string }
       }
     )
 
-    setToken(response.data.token, response.data.refreshToken)
+    setToken(response.data.token)
     // Redirect to home or previous page (same-origin paths only)
     router.push(sanitizeRedirect(route.query.redirect))
   } catch (e) {
