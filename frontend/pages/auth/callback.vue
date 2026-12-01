@@ -19,6 +19,7 @@
 </template>
 
 <script setup lang="ts">
+import { sanitizeRedirect } from '../../utils/redirect'
 const route = useRoute()
 const router = useRouter()
 const config = useRuntimeConfig()
@@ -26,13 +27,6 @@ const { setToken } = useAuth()
 
 const error = ref('')
 
-// Only allow same-origin relative paths: exactly one leading slash,
-// rejecting protocol-relative ('//host'), backslash ('/\host') and absolute URLs
-const sanitizeRedirect = (value: unknown): string => {
-  if (typeof value !== 'string') return '/'
-  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/'
-  return value
-}
 
 onMounted(async () => {
   const code = route.query.code
