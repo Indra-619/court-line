@@ -3,6 +3,7 @@ package routes
 import (
 	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -44,9 +45,30 @@ type Deps struct {
 	Auth     *handlers.AuthHandler
 }
 
+// trustedProxies reads TRUSTED_PROXIES (comma-separated IPs or CIDRs) for
+// the reverse proxies allowed to set X-Forwarded-For. When unset it
+// returns nil, which means no proxy headers are trusted and ClientIP uses
+// the direct peer address. Gin trusts every peer by default, so without
+// this a client can send a fresh X-Forwarded-For per request and bypass
+// per-IP rate limits.
+func trustedProxies() []string {
+	var proxies []string
+	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if p := strings.TrimSpace(entry); p != "" {
+			proxies = append(proxies, p)
+		}
+	}
+	return proxies
+}
+
 // SetupRouter configures all routes
 func SetupRouter(deps Deps) *gin.Engine {
 	r := gin.Default()
+	if err := r.SetTrustedProxies(trustedProxies()); err != nil {
+		// Fail fast on a malformed TRUSTED_PROXIES rather than run with
+		// an unintended trust configuration.
+		panic("invalid TRUSTED_PROXIES: " + err.Error())
+	}
 
 	// CORS configuration
 	config := cors.Config{
@@ -65,6 +87,7 @@ func SetupRouter(deps Deps) *gin.Engine {
 
 	// Auth routes (public)
 	auth := r.Group("/auth")
+	auth.Use(middleware.RateLimitMiddleware(20, time.Minute))
 	{
 		auth.GET("/google", deps.Auth.GoogleLogin)
 		auth.GET("/google/callback", deps.Auth.GoogleCallback)
