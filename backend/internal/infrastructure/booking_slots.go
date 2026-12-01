@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -78,6 +79,38 @@ func (r *MongoBookingRepository) releaseSlots(ctx context.Context, bookingID pri
 	return err
 }
 
+// ReconcileSlots frees minutes held by bookings that no longer occupy the
+// court. A cancel can fail after its status change but before its slots are
+// released; without this, those minutes stay blocked until someone clears
+// them by hand. Runs at startup, so such leftovers are cleared on restart.
+func (r *MongoBookingRepository) ReconcileSlots(ctx context.Context) (freed int, err error) {
+	ids, err := r.slots.Distinct(ctx, "bookingId", bson.M{})
+	if err != nil {
+		return 0, err
+	}
+	for _, raw := range ids {
+		id, ok := raw.(primitive.ObjectID)
+		if !ok {
+			continue
+		}
+		var b struct {
+			Status string `bson:"status"`
+		}
+		err := r.coll.FindOne(ctx, bson.M{"_id": id}).Decode(&b)
+		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+			return freed, err
+		}
+		if errors.Is(err, mongo.ErrNoDocuments) || (b.Status != "pending" && b.Status != "confirmed") {
+			res, err := r.slots.DeleteMany(ctx, bson.M{"bookingId": id})
+			if err != nil {
+				return freed, err
+			}
+			freed += int(res.DeletedCount)
+		}
+	}
+	return freed, nil
+}
+
 // BackfillSlots reserves minutes for active bookings created before slot
 // reservation existed. It is idempotent: minutes already held by the same
 // booking are skipped. Minutes held by a different booking are left alone
@@ -98,11 +131,14 @@ func (r *MongoBookingRepository) BackfillSlots(ctx context.Context) (conflicts i
 			EndTime   string             `bson:"endTime"`
 		}
 		if err := cursor.Decode(&b); err != nil {
-			return conflicts, err
+			// A malformed legacy row must not stop the server from starting.
+			conflicts++
+			continue
 		}
 		docs, err := slotDocsFor(b.CourtID, b.Date, b.StartTime, b.EndTime, b.ID)
 		if err != nil {
-			return conflicts, fmt.Errorf("booking %s: %w", b.ID.Hex(), err)
+			conflicts++
+			continue
 		}
 		_, err = r.slots.InsertMany(ctx, docs, options.InsertMany().SetOrdered(false))
 		if err == nil {

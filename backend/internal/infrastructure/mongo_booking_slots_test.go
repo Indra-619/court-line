@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
@@ -162,5 +163,38 @@ func TestDuplicateIDInsertLeavesExistingSlotsIntact(t *testing.T) {
 	// The failed insert did not reserve 12:00-13:00.
 	if err := repo.Create(ctx, newBooking(court, "12:00", "13:00")); err != nil {
 		t.Fatalf("failed insert leaked a reservation: %v", err)
+	}
+}
+
+// A cancel can change the booking's status and then fail before its slots
+// are released. ReconcileSlots must free those minutes.
+func TestReconcileFreesSlotsOfInactiveBookings(t *testing.T) {
+	repo, cleanup := setupSlotTest(t)
+	defer cleanup()
+	ctx := context.Background()
+	court := primitive.NewObjectID().Hex()
+
+	b := newBooking(court, "18:00", "19:00")
+	if err := repo.Create(ctx, b); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	// Simulate the half-finished cancel: status changed, slots still held.
+	objID, _ := primitive.ObjectIDFromHex(b.ID)
+	if _, err := repo.coll.UpdateOne(ctx, bson.M{"_id": objID}, bson.M{"$set": bson.M{"status": "cancelled"}}); err != nil {
+		t.Fatalf("simulate: %v", err)
+	}
+	if err := repo.Create(ctx, newBooking(court, "18:00", "19:00")); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("precondition: stale slots should block, got %v", err)
+	}
+
+	freed, err := repo.ReconcileSlots(ctx)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if freed != 60 {
+		t.Fatalf("expected 60 minutes freed, got %d", freed)
+	}
+	if err := repo.Create(ctx, newBooking(court, "18:00", "19:00")); err != nil {
+		t.Fatalf("slot should be free after reconcile: %v", err)
 	}
 }
