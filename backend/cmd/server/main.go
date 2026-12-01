@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 
@@ -38,6 +39,19 @@ func main() {
 	// Wire repositories into handlers
 	courtRepo := infrastructure.NewMongoCourtRepository(client, database.DBName)
 	bookingRepo := infrastructure.NewMongoBookingRepository(client, database.DBName)
+
+	// Both steps are idempotent and run on every startup. Reconcile first so
+	// minutes left behind by a failed cancel are freed before backfill runs.
+	if freed, err := bookingRepo.ReconcileSlots(context.Background()); err != nil {
+		log.Fatalf("Failed to reconcile booking slots: %v", err)
+	} else if freed > 0 {
+		log.Printf("reconciled booking slots: freed %d minutes held by inactive bookings", freed)
+	}
+	if conflicts, err := bookingRepo.BackfillSlots(context.Background()); err != nil {
+		log.Fatalf("Failed to backfill booking slots: %v", err)
+	} else if conflicts > 0 {
+		log.Printf("warning: %d legacy bookings were skipped (overlap or malformed data); review them", conflicts)
+	}
 	userRepo := infrastructure.NewMongoUserRepository(client, database.DBName)
 	refreshTokenRepo := infrastructure.NewMongoRefreshTokenRepository(client, database.DBName)
 	revokedTokenRepo := infrastructure.NewMongoRevokedTokenRepository(client, database.DBName)

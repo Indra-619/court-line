@@ -16,13 +16,24 @@ import (
 
 // MongoBookingRepository implements repository.BookingRepository on MongoDB.
 type MongoBookingRepository struct {
-	coll *mongo.Collection
+	coll  *mongo.Collection
+	slots *mongo.Collection
 }
 
 // NewMongoBookingRepository builds a booking repository bound to the
 // given client and database name.
 func NewMongoBookingRepository(client *mongo.Client, dbName string) *MongoBookingRepository {
-	return &MongoBookingRepository{coll: client.Database(dbName).Collection("bookings")}
+	db := client.Database(dbName)
+	return &MongoBookingRepository{
+		coll:  db.Collection("bookings"),
+		slots: db.Collection(slotsCollection),
+	}
+}
+
+// occupiesCourt reports whether a status holds court time. Only pending and
+// confirmed bookings do; cancelling a booking releases its minutes.
+func occupiesCourt(status entity.BookingStatus) bool {
+	return status == entity.BookingStatusPending || status == entity.BookingStatusConfirmed
 }
 
 func (r *MongoBookingRepository) FindAll(ctx context.Context) ([]*entity.Booking, error) {
@@ -129,8 +140,25 @@ func (r *MongoBookingRepository) Create(ctx context.Context, booking *entity.Boo
 		CreatedAt:     booking.CreatedAt,
 		UpdatedAt:     booking.UpdatedAt,
 	}
-	_, err = r.coll.InsertOne(ctx, doc)
-	return err
+	// Insert the booking first so a duplicate _id fails before any slot is
+	// touched. Then reserve the court minutes; the unique slot index is what
+	// stops two concurrent requests from both holding the same time.
+	if _, err := r.coll.InsertOne(ctx, doc); err != nil {
+		return err
+	}
+	if occupiesCourt(booking.Status) {
+		docs, err := slotDocsFor(courtObjID, booking.Date, booking.StartTime, booking.EndTime, objID)
+		if err != nil {
+			_, _ = r.coll.DeleteOne(ctx, bson.M{"_id": objID})
+			return err
+		}
+		if err := r.reserveSlots(ctx, docs, objID); err != nil {
+			// No minutes were kept (reserveSlots cleans up), so drop the booking too.
+			_, _ = r.coll.DeleteOne(ctx, bson.M{"_id": objID})
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *MongoBookingRepository) Update(ctx context.Context, booking *entity.Booking) error {
@@ -191,6 +219,10 @@ func (r *MongoBookingRepository) UpdateStatus(ctx context.Context, id string, fr
 	}
 	if res.MatchedCount == 0 {
 		return repository.ErrConflict
+	}
+	// A cancelled booking no longer holds its minutes.
+	if to == entity.BookingStatusCancelled {
+		return r.releaseSlots(ctx, objID)
 	}
 	return nil
 }

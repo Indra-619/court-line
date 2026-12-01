@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -159,6 +160,11 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	}
 
 	if err := h.bookings.Create(ctx, booking); err != nil {
+		// The database rejected the minutes: another request won the slot.
+		if errors.Is(err, repository.ErrConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Time slot was just booked by someone else"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create booking"})
 		return
 	}

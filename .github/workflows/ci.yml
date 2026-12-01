@@ -8,9 +8,18 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    # MongoDB backs the integration tests that prove the double-booking
+    # guarantee (internal/infrastructure/mongo_booking_slots_test.go).
+    services:
+      mongo:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
     defaults:
       run:
         working-directory: backend
+    env:
+      MONGODB_TEST_URI: mongodb://localhost:27017
     steps:
       - uses: actions/checkout@v7
 
