@@ -11,6 +11,7 @@ import (
 
 	"github.com/Indra-619/court-line/backend/internal/handlers"
 	"github.com/Indra-619/court-line/backend/internal/middleware"
+	"github.com/Indra-619/court-line/backend/pkg/config"
 )
 
 // defaultAllowedOrigins are the development-time CORS origins used
@@ -89,6 +90,24 @@ func rateLimitWrites(limit int, window time.Duration) gin.HandlerFunc {
 	}
 }
 
+// securityHeadersMiddleware sets defensive headers on every API response.
+// The API returns JSON only, so a strict CSP that blocks everything is safe.
+// HSTS is sent only when cookies are Secure, i.e. when the API is served over HTTPS.
+func securityHeadersMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		h := c.Writer.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		h.Set("Cross-Origin-Resource-Policy", "same-site")
+		if config.CookieSecure() {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		c.Next()
+	}
+}
+
 // SetupRouter configures all routes
 func SetupRouter(deps Deps) *gin.Engine {
 	r := gin.Default()
@@ -98,6 +117,7 @@ func SetupRouter(deps Deps) *gin.Engine {
 		panic("invalid TRUSTED_PROXIES: " + err.Error())
 	}
 	r.Use(bodyLimitMiddleware())
+	r.Use(securityHeadersMiddleware())
 
 	// CORS configuration
 	config := cors.Config{
