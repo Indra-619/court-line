@@ -1,6 +1,6 @@
 # ⚙️ Setup Guide
 
-Welcome to the setup guide for **Book Lapangan**. Follow these steps to get your development environment ready in minutes.
+Welcome to the setup guide for **CourtLine**. Follow these steps to get your development environment ready in minutes.
 
 ---
 
@@ -14,8 +14,8 @@ The easiest way to run the project.
 
 ### 🛠️ Manual Setup
 If you prefer running services individually on your machine.
-- **Go** (v1.21+)
-- **Node.js** (v18+) & **npm**
+- **Go** (v1.27+, see `backend/go.mod`)
+- **Node.js** (v22+) & **npm**
 - **MongoDB** (Local instance or Atlas URI)
 
 ---
