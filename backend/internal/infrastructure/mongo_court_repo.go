@@ -32,8 +32,8 @@ func parseID(id string) (primitive.ObjectID, error) {
 	return objID, nil
 }
 
-func (r *MongoCourtRepository) FindAll(ctx context.Context) ([]*entity.Court, error) {
-	cursor, err := r.coll.Find(ctx, bson.M{})
+func (r *MongoCourtRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.Court, error) {
+	cursor, err := r.coll.Find(ctx, bson.M{}, pageOptions(page))
 	if err != nil {
 		return nil, err
 	}

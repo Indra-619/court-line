@@ -147,7 +147,8 @@ func (h *BookingHandler) GetAllBookings(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 
-	bookings, err := h.bookings.FindAll(ctx)
+	limit, offset := listPagination(c)
+	bookings, err := h.bookings.FindAll(ctx, repository.Page{Limit: limit, Offset: offset})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch bookings"})
 		return
@@ -155,7 +156,5 @@ func (h *BookingHandler) GetAllBookings(c *gin.Context) {
 	if bookings == nil {
 		bookings = []*entity.Booking{}
 	}
-
-	limit, offset := listPagination(c)
-	c.JSON(http.StatusOK, gin.H{"data": pageSlice(bookings, limit, offset)})
+	c.JSON(http.StatusOK, gin.H{"data": bookings})
 }

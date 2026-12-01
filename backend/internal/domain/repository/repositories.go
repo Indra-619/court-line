@@ -10,6 +10,12 @@ import (
 	"github.com/Indra-619/court-line/backend/internal/domain/entity"
 )
 
+// Page selects a window of a list. Limit must be positive.
+type Page struct {
+	Limit  int
+	Offset int
+}
+
 // Sentinel errors returned by repository implementations so callers can
 // map storage failures to HTTP responses without knowing the backend.
 var (
@@ -25,7 +31,7 @@ var (
 )
 
 type CourtRepository interface {
-	FindAll(ctx context.Context) ([]*entity.Court, error)
+	FindAll(ctx context.Context, page Page) ([]*entity.Court, error)
 	FindByID(ctx context.Context, id string) (*entity.Court, error)
 	Create(ctx context.Context, court *entity.Court) error
 	Update(ctx context.Context, court *entity.Court) error
@@ -33,11 +39,12 @@ type CourtRepository interface {
 }
 
 type BookingRepository interface {
-	FindAll(ctx context.Context) ([]*entity.Booking, error)
+	FindAll(ctx context.Context, page Page) ([]*entity.Booking, error)
 	FindByID(ctx context.Context, id string) (*entity.Booking, error)
-	FindByUserID(ctx context.Context, userID string) ([]*entity.Booking, error)
+	FindByUserID(ctx context.Context, userID string, page Page) ([]*entity.Booking, error)
 	// FindByCourtID returns every booking for a court, any status.
-	FindByCourtID(ctx context.Context, courtID string) ([]*entity.Booking, error)
+	// FindByCourtID returns a court's bookings. An empty date means all dates.
+	FindByCourtID(ctx context.Context, courtID, date string, page Page) ([]*entity.Booking, error)
 	// FindActiveByCourtAndDate returns pending/confirmed bookings for a
 	// court on a given date; used for the double-booking overlap check.
 	FindActiveByCourtAndDate(ctx context.Context, courtID, date string) ([]*entity.Booking, error)

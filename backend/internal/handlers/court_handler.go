@@ -29,7 +29,8 @@ func (h *CourtHandler) GetCourts(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 
-	courts, err := h.repo.FindAll(ctx)
+	limit, offset := listPagination(c)
+	courts, err := h.repo.FindAll(ctx, repository.Page{Limit: limit, Offset: offset})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch courts"})
 		return
@@ -38,9 +39,7 @@ func (h *CourtHandler) GetCourts(c *gin.Context) {
 	if courts == nil {
 		courts = []*entity.Court{}
 	}
-
-	limit, offset := listPagination(c)
-	c.JSON(http.StatusOK, gin.H{"data": pageSlice(courts, limit, offset)})
+	c.JSON(http.StatusOK, gin.H{"data": courts})
 }
 
 // GetCourtByID returns a single court by ID

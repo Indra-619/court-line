@@ -198,3 +198,44 @@ func TestReconcileFreesSlotsOfInactiveBookings(t *testing.T) {
 		t.Fatalf("slot should be free after reconcile: %v", err)
 	}
 }
+
+// Pages come from the database in _id order, so consecutive windows never
+// overlap or skip a booking.
+func TestPagingIsStableAcrossWindows(t *testing.T) {
+	repo, cleanup := setupSlotTest(t)
+	defer cleanup()
+	ctx := context.Background()
+	court := primitive.NewObjectID().Hex()
+	const total = 5
+	want := map[string]bool{}
+	for i := 0; i < total; i++ {
+		b := newBooking(court, "08:00", "09:00")
+		b.Date = "2030-03-0" + string(rune('1'+i))
+		if err := repo.Create(ctx, b); err != nil {
+			t.Fatalf("create %d: %v", i, err)
+		}
+		want[b.ID] = true
+	}
+
+	seen := map[string]bool{}
+	for offset := 0; offset < total; offset += 2 {
+		page, err := repo.FindAll(ctx, repository.Page{Limit: 2, Offset: offset})
+		if err != nil {
+			t.Fatalf("page at offset %d: %v", offset, err)
+		}
+		for _, b := range page {
+			if seen[b.ID] {
+				t.Fatalf("booking %s appeared on two pages", b.ID)
+			}
+			seen[b.ID] = true
+		}
+	}
+	if len(seen) != total {
+		t.Fatalf("expected %d bookings across pages, got %d", total, len(seen))
+	}
+
+	byDate, err := repo.FindByCourtID(ctx, court, "2030-03-03", repository.Page{Limit: 10})
+	if err != nil || len(byDate) != 1 {
+		t.Fatalf("date filter in the database: expected 1, got %d (err %v)", len(byDate), err)
+	}
+}
