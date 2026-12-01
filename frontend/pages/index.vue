@@ -60,33 +60,32 @@
 const config = useRuntimeConfig()
 const { initAuth } = useAuth()
 
-const courts = ref([])
-const loading = ref(true)
-const loadError = ref(false)
-
-onMounted(async () => {
-  // Initialize auth
-  initAuth()
-  
-  // Fetch courts
-  try {
-    // Backend caps each page at 100; keep fetching until a short page.
-    const all = []
-    for (let offset = 0; ; offset += 100) {
-      const page = await $fetch(`${config.public.apiBase}/api/courts?limit=100&offset=${offset}`)
-      const data = page.data || []
-      all.push(...data)
-      if (data.length < 100) break
-    }
-    courts.value = all
-  } catch (error) {
-    console.error('Failed to fetch courts:', error)
-    // Show an explicit error instead of invented courts that users could try to book.
-    courts.value = []
-    loadError.value = true
-  } finally {
-    loading.value = false
+// Fetch every page of courts. The backend caps each page at 100.
+const fetchAllCourts = async () => {
+  const all = []
+  for (let offset = 0; ; offset += 100) {
+    const page = await $fetch(`${config.public.apiBase}/api/courts?limit=100&offset=${offset}`)
+    const data = page.data || []
+    all.push(...data)
+    if (data.length < 100) break
   }
+  return all
+}
+
+// useAsyncData keeps the result in the Nuxt payload, so returning to this
+// page reuses it instead of refetching every page of courts. The cache lives
+// until a full reload.
+const { data: courtsData, pending, error } = await useAsyncData('home-courts', fetchAllCourts, {
+  getCachedData: (key, nuxtApp) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+})
+
+const courts = computed(() => courtsData.value ?? [])
+const loading = pending
+// Show an explicit error instead of invented courts that users could try to book.
+const loadError = computed(() => !!error.value)
+
+onMounted(() => {
+  initAuth()
 })
 </script>
 
