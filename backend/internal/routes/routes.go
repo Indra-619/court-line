@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -61,6 +62,19 @@ func trustedProxies() []string {
 	return proxies
 }
 
+// maxRequestBody caps request bodies. The API only accepts small JSON
+// payloads, so anything larger is rejected before it is buffered.
+const maxRequestBody = 1 << 20 // 1 MiB
+
+// bodyLimitMiddleware wraps every request body so reads beyond
+// maxRequestBody fail instead of being buffered in memory.
+func bodyLimitMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxRequestBody)
+		c.Next()
+	}
+}
+
 // SetupRouter configures all routes
 func SetupRouter(deps Deps) *gin.Engine {
 	r := gin.Default()
@@ -69,6 +83,7 @@ func SetupRouter(deps Deps) *gin.Engine {
 		// an unintended trust configuration.
 		panic("invalid TRUSTED_PROXIES: " + err.Error())
 	}
+	r.Use(bodyLimitMiddleware())
 
 	// CORS configuration
 	config := cors.Config{
