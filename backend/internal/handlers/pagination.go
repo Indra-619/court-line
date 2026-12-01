@@ -34,16 +34,3 @@ func listPagination(c *gin.Context) (limit, offset int) {
 	}
 	return limit, offset
 }
-
-// pageSlice applies limit/offset to a slice, returning an empty (never
-// nil) slice when the offset is past the end.
-func pageSlice[T any](items []T, limit, offset int) []T {
-	if offset >= len(items) {
-		return []T{}
-	}
-	end := offset + limit
-	if end > len(items) {
-		end = len(items)
-	}
-	return items[offset:end]
-}

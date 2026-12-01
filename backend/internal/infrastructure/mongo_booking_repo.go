@@ -36,8 +36,8 @@ func occupiesCourt(status entity.BookingStatus) bool {
 	return status == entity.BookingStatusPending || status == entity.BookingStatusConfirmed
 }
 
-func (r *MongoBookingRepository) FindAll(ctx context.Context) ([]*entity.Booking, error) {
-	return r.find(ctx, bson.M{})
+func (r *MongoBookingRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.Booking, error) {
+	return r.findPage(ctx, bson.M{}, page)
 }
 
 func (r *MongoBookingRepository) FindByID(ctx context.Context, id string) (*entity.Booking, error) {
@@ -56,20 +56,24 @@ func (r *MongoBookingRepository) FindByID(ctx context.Context, id string) (*enti
 	return bookingToEntity(&booking), nil
 }
 
-func (r *MongoBookingRepository) FindByUserID(ctx context.Context, userID string) ([]*entity.Booking, error) {
+func (r *MongoBookingRepository) FindByUserID(ctx context.Context, userID string, page repository.Page) ([]*entity.Booking, error) {
 	objID, err := parseID(userID)
 	if err != nil {
 		return nil, err
 	}
-	return r.find(ctx, bson.M{"userId": objID})
+	return r.findPage(ctx, bson.M{"userId": objID}, page)
 }
 
-func (r *MongoBookingRepository) FindByCourtID(ctx context.Context, courtID string) ([]*entity.Booking, error) {
+func (r *MongoBookingRepository) FindByCourtID(ctx context.Context, courtID, date string, page repository.Page) ([]*entity.Booking, error) {
 	objID, err := parseID(courtID)
 	if err != nil {
 		return nil, err
 	}
-	return r.find(ctx, bson.M{"courtId": objID})
+	filter := bson.M{"courtId": objID}
+	if date != "" {
+		filter["date"] = date
+	}
+	return r.findPage(ctx, filter, page)
 }
 
 func (r *MongoBookingRepository) FindActiveByCourtAndDate(ctx context.Context, courtID, date string) ([]*entity.Booking, error) {
@@ -86,6 +90,27 @@ func (r *MongoBookingRepository) FindActiveByCourtAndDate(ctx context.Context, c
 		}},
 	}
 	return r.find(ctx, filter)
+}
+
+// findPage returns one window of a filtered list, ordered by _id so pages
+// are stable across requests.
+func (r *MongoBookingRepository) findPage(ctx context.Context, filter bson.M, page repository.Page) ([]*entity.Booking, error) {
+	cursor, err := r.coll.Find(ctx, filter, pageOptions(page))
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var bookings []models.Booking
+	if err := cursor.All(ctx, &bookings); err != nil {
+		return nil, err
+	}
+
+	out := make([]*entity.Booking, 0, len(bookings))
+	for i := range bookings {
+		out = append(out, bookingToEntity(&bookings[i]))
+	}
+	return out, nil
 }
 
 func (r *MongoBookingRepository) find(ctx context.Context, filter bson.M) ([]*entity.Booking, error) {

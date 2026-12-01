@@ -183,7 +183,8 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 		return
 	}
 
-	bookings, err := h.bookings.FindByUserID(ctx, userID)
+	limit, offset := listPagination(c)
+	bookings, err := h.bookings.FindByUserID(ctx, userID, repository.Page{Limit: limit, Offset: offset})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch bookings"})
 		return
@@ -192,9 +193,7 @@ func (h *BookingHandler) GetBookings(c *gin.Context) {
 	if bookings == nil {
 		bookings = []*entity.Booking{}
 	}
-
-	limit, offset := listPagination(c)
-	c.JSON(http.StatusOK, gin.H{"data": pageSlice(bookings, limit, offset)})
+	c.JSON(http.StatusOK, gin.H{"data": bookings})
 }
 
 // BookingPublicView exposes only non-sensitive booking fields to
@@ -233,12 +232,22 @@ func (h *BookingHandler) GetBookingsByCourtID(c *gin.Context) {
 		return
 	}
 
-	bookings, err := h.bookings.FindByCourtID(ctx, courtIDParam)
+	// Optional ?date=YYYY-MM-DD narrows the list to one day, so the
+	// availability calendar sees that day's bookings even on busy courts.
+	date := c.Query("date")
+	if date != "" {
+		if _, err := time.Parse("2006-01-02", date); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "date must be YYYY-MM-DD"})
+			return
+		}
+	}
+
+	limit, offset := listPagination(c)
+	bookings, err := h.bookings.FindByCourtID(ctx, courtIDParam, date, repository.Page{Limit: limit, Offset: offset})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch bookings"})
 		return
 	}
 
-	limit, offset := listPagination(c)
-	c.JSON(http.StatusOK, gin.H{"data": pageSlice(toBookingsPublicView(bookings), limit, offset)})
+	c.JSON(http.StatusOK, gin.H{"data": toBookingsPublicView(bookings)})
 }

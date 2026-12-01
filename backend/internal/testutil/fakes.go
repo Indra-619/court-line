@@ -5,6 +5,7 @@ package testutil
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -27,15 +28,16 @@ func NewFakeCourtRepository() *FakeCourtRepository {
 	return &FakeCourtRepository{Courts: make(map[string]*entity.Court)}
 }
 
-func (f *FakeCourtRepository) FindAll(ctx context.Context) ([]*entity.Court, error) {
+func (f *FakeCourtRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.Court, error) {
 	if f.Err != nil {
 		return nil, f.Err
 	}
-	out := make([]*entity.Court, 0, len(f.Courts))
+	all := make([]*entity.Court, 0, len(f.Courts))
 	for _, c := range f.Courts {
-		out = append(out, c)
+		all = append(all, c)
 	}
-	return out, nil
+	sort.Slice(all, func(a, b int) bool { return all[a].ID < all[b].ID })
+	return pageOf(all, page), nil
 }
 
 func (f *FakeCourtRepository) FindByID(ctx context.Context, id string) (*entity.Court, error) {
@@ -100,11 +102,11 @@ func NewFakeBookingRepository() *FakeBookingRepository {
 	return &FakeBookingRepository{}
 }
 
-func (f *FakeBookingRepository) FindAll(ctx context.Context) ([]*entity.Booking, error) {
+func (f *FakeBookingRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.Booking, error) {
 	if f.Err != nil {
 		return nil, f.Err
 	}
-	return f.Bookings, nil
+	return pageOf(f.Bookings, page), nil
 }
 
 func (f *FakeBookingRepository) FindByID(ctx context.Context, id string) (*entity.Booking, error) {
@@ -119,7 +121,7 @@ func (f *FakeBookingRepository) FindByID(ctx context.Context, id string) (*entit
 	return nil, repository.ErrNotFound
 }
 
-func (f *FakeBookingRepository) FindByUserID(ctx context.Context, userID string) ([]*entity.Booking, error) {
+func (f *FakeBookingRepository) FindByUserID(ctx context.Context, userID string, page repository.Page) ([]*entity.Booking, error) {
 	if f.Err != nil {
 		return nil, f.Err
 	}
@@ -129,20 +131,32 @@ func (f *FakeBookingRepository) FindByUserID(ctx context.Context, userID string)
 			out = append(out, b)
 		}
 	}
-	return out, nil
+	return pageOf(out, page), nil
 }
 
-func (f *FakeBookingRepository) FindByCourtID(ctx context.Context, courtID string) ([]*entity.Booking, error) {
+func (f *FakeBookingRepository) FindByCourtID(ctx context.Context, courtID, date string, page repository.Page) ([]*entity.Booking, error) {
 	if f.Err != nil {
 		return nil, f.Err
 	}
 	out := make([]*entity.Booking, 0)
 	for _, b := range f.Bookings {
-		if b.CourtID == courtID {
+		if b.CourtID == courtID && (date == "" || b.Date == date) {
 			out = append(out, b)
 		}
 	}
-	return out, nil
+	return pageOf(out, page), nil
+}
+
+// pageOf returns one window of items, mirroring the database paging.
+func pageOf[T any](items []T, page repository.Page) []T {
+	if page.Offset >= len(items) {
+		return []T{}
+	}
+	end := page.Offset + page.Limit
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[page.Offset:end]
 }
 
 func (f *FakeBookingRepository) FindActiveByCourtAndDate(ctx context.Context, courtID, date string) ([]*entity.Booking, error) {
