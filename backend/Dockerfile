@@ -28,6 +28,10 @@ RUN chown -R app:app /app
 
 USER app
 
+# Standalone image health (compose overrides this). Port follows PORT, default 8080.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://localhost:${PORT:-8080}/health >/dev/null || exit 1
+
 EXPOSE 8080
 
 CMD ["./main"]
