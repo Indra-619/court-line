@@ -19,6 +19,7 @@ import (
 
 	"github.com/Indra-619/court-line/backend/internal/domain/entity"
 	"github.com/Indra-619/court-line/backend/internal/domain/repository"
+	"github.com/Indra-619/court-line/backend/internal/middleware"
 	"github.com/Indra-619/court-line/backend/pkg/config"
 )
 
@@ -341,6 +342,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to log out"})
 				return
 			}
+			middleware.MarkTokenRevoked(jtiStr)
 		}
 	}
 

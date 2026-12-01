@@ -27,7 +27,7 @@ var tokenBlacklist = func(ctx context.Context, jti string) (bool, error) {
 // SetTokenBlacklist backs the jti revocation check with a
 // RevokedTokenRepository. main calls it once during wiring.
 func SetTokenBlacklist(revoked repository.RevokedTokenRepository) {
-	tokenBlacklist = revoked.Exists
+	tokenBlacklist = withBlacklistCache(revoked.Exists)
 }
 
 // AuthMiddleware validates JWT tokens
