@@ -82,8 +82,15 @@ onMounted(async () => {
   }
 
   try {
-    const response = await authFetch(`${config.public.apiBase}/api/bookings`)
-    bookings.value = response.data || []
+    // Backend caps each page at 100; keep fetching until a short page.
+    const all = []
+    for (let offset = 0; ; offset += 100) {
+      const page = await authFetch(`${config.public.apiBase}/api/bookings?limit=100&offset=${offset}`)
+      const data = page.data || []
+      all.push(...data)
+      if (data.length < 100) break
+    }
+    bookings.value = all
   } catch (error) {
     console.error('Failed to fetch bookings:', error)
   } finally {

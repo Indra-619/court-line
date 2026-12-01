@@ -66,8 +66,15 @@ onMounted(async () => {
   
   // Fetch courts
   try {
-    const response = await $fetch(`${config.public.apiBase}/api/courts`)
-    courts.value = response.data || []
+    // Backend caps each page at 100; keep fetching until a short page.
+    const all = []
+    for (let offset = 0; ; offset += 100) {
+      const page = await $fetch(`${config.public.apiBase}/api/courts?limit=100&offset=${offset}`)
+      const data = page.data || []
+      all.push(...data)
+      if (data.length < 100) break
+    }
+    courts.value = all
   } catch (error) {
     console.error('Failed to fetch courts:', error)
     // Add sample data for demo
