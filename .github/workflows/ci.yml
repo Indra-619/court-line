@@ -37,6 +37,15 @@ jobs:
       - name: Test
         run: go test -race -coverprofile=coverage.out ./...
 
+      - name: Coverage gate
+        # Fails the build if total statement coverage drops below the floor.
+        # The floor sits below the current total so it catches real regressions
+        # without blocking unrelated changes. Raise it as coverage grows.
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub("%","",$3); print $3}')
+          echo "total statement coverage: ${total}% (floor 40%)"
+          awk -v t="$total" 'BEGIN { exit (t+0 >= 40) ? 0 : 1 }'
+
       - name: Vulnerability scan (govulncheck)
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
