@@ -75,6 +75,20 @@ func bodyLimitMiddleware() gin.HandlerFunc {
 	}
 }
 
+// rateLimitWrites applies a per-IP limit to state-changing requests only.
+// Reads stay unlimited: the availability calendar polls them. It runs before
+// authentication, so anonymous write spam is counted too.
+func rateLimitWrites(limit int, window time.Duration) gin.HandlerFunc {
+	limited := middleware.RateLimitMiddleware(limit, window)
+	return func(c *gin.Context) {
+		if c.Request.Method == http.MethodGet {
+			c.Next()
+			return
+		}
+		limited(c)
+	}
+}
+
 // SetupRouter configures all routes
 func SetupRouter(deps Deps) *gin.Engine {
 	r := gin.Default()
@@ -137,7 +151,7 @@ func SetupRouter(deps Deps) *gin.Engine {
 
 		// Bookings - all protected
 		bookings := api.Group("/bookings")
-		bookings.Use(middleware.AuthMiddleware())
+		bookings.Use(rateLimitWrites(30, time.Minute), middleware.AuthMiddleware())
 		{
 			bookings.POST("", deps.Bookings.CreateBooking)
 			bookings.GET("", deps.Bookings.GetBookings)
