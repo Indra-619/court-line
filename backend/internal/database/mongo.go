@@ -17,6 +17,24 @@ import (
 // DBName is the MongoDB database used by the application.
 const DBName = "booklapangan"
 
+// EnsureBookingSlotIndex creates the unique (courtId, date, minute) index on
+// booking_slots. The database uses it to reject overlapping bookings, so
+// callers must treat a failure as fatal.
+func EnsureBookingSlotIndex(ctx context.Context, client *mongo.Client, dbName string) error {
+	slotIndex := mongo.IndexModel{
+		Keys: bson.D{
+			{Key: "courtId", Value: 1},
+			{Key: "date", Value: 1},
+			{Key: "minute", Value: 1},
+		},
+		Options: options.Index().SetName("courtId_date_minute_unique").SetUnique(true),
+	}
+	if _, err := client.Database(dbName).Collection("booking_slots").Indexes().CreateOne(ctx, slotIndex); err != nil {
+		return fmt.Errorf("create booking_slots unique index: %w", err)
+	}
+	return nil
+}
+
 // Connect dials MongoDB, verifies it with a ping, ensures the bookings
 // compound index exists, and returns the ready client. Index creation
 // is idempotent; failures are warned about but do not block startup
@@ -51,6 +69,14 @@ func Connect() (*mongo.Client, error) {
 	_, err = client.Database(DBName).Collection("bookings").Indexes().CreateOne(ctx, indexModel)
 	if err != nil {
 		fmt.Printf("Warning: failed to create bookings index: %v\n", err)
+	}
+
+	// The unique slot index is what actually prevents double-booking under
+	// concurrent requests. Without it, bookings would be accepted without
+	// the guarantee, so this one is required and fails startup.
+	if err := EnsureBookingSlotIndex(ctx, client, DBName); err != nil {
+		client.Disconnect(ctx)
+		return nil, err
 	}
 
 	// TTL indexes for session collections: refresh_tokens expire 30 days

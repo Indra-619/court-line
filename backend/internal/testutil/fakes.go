@@ -165,6 +165,17 @@ func (f *FakeBookingRepository) Create(ctx context.Context, booking *entity.Book
 	if f.Err != nil {
 		return f.Err
 	}
+	// Mirror the Mongo slot index: an active booking may not overlap another
+	// active booking on the same court and date.
+	if isActiveStatus(booking.Status) {
+		for _, b := range f.Bookings {
+			if b.CourtID == booking.CourtID && b.Date == booking.Date && isActiveStatus(b.Status) &&
+				fakeMinutes(b.StartTime) < fakeMinutes(booking.EndTime) &&
+				fakeMinutes(booking.StartTime) < fakeMinutes(b.EndTime) {
+				return repository.ErrConflict
+			}
+		}
+	}
 	if booking.ID == "" {
 		booking.ID = NewID(len(f.Bookings) + 1)
 	}
@@ -400,4 +411,18 @@ func (f *FakeUserRepository) UpsertGoogleUser(ctx context.Context, user *entity.
 	user.CreatedAt = now
 	user.UpdatedAt = now
 	return f.Create(ctx, user)
+}
+
+// fakeMinutes parses "HH:MM" into minutes since midnight for fake overlap checks.
+func fakeMinutes(hhmm string) int {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil {
+		return 0
+	}
+	return t.Hour()*60 + t.Minute()
+}
+
+// isActiveStatus reports whether a booking holds court time.
+func isActiveStatus(s entity.BookingStatus) bool {
+	return s == entity.BookingStatusPending || s == entity.BookingStatusConfirmed
 }
