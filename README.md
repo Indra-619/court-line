@@ -1,4 +1,4 @@
-# 🏟️ Book Lapangan Online (CourtLine)
+# 🏟️ CourtLine: Book Sports Venues Online
 
 ![Project Status](https://img.shields.io/badge/status-active-success.svg)
 [![CI](https://github.com/Indra-619/court-line/actions/workflows/ci.yml/badge.svg)](https://github.com/Indra-619/court-line/actions/workflows/ci.yml)

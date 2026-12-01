@@ -2,9 +2,8 @@
 
 CourtLine is a fullstack court-booking application: a Go/Gin backend, a
 Nuxt 3 frontend, and MongoDB, wired together with Docker Compose. This
-document describes the layered backend design and the target
-dependency-injection shape of the Stage 4 refactor; where the refactor is
-still in flight, that is called out explicitly.
+document describes the layered backend design and the dependency-injection
+shape it uses today.
 
 ## Backend layering
 
@@ -49,11 +48,10 @@ injects them into handler structs, and passes the handlers to
 `routes.SetupRouter(deps)`. Nothing outside `main` touches the global
 environment or a package-level database handle.
 
-> **Status:** handlers currently still reach the Mongo driver through the
-> `internal/database` package (`database.Client.Database("booklapangan")`) and
-> `routes.SetupRouter()` takes no arguments. The domain entities and
-> repository interfaces already exist; the Stage 4 refactor moves handlers
-> onto them and removes the global client.
+Handlers depend only on repository interfaces from `internal/domain`.
+`cmd/server/main.go` builds the Mongo repositories and passes them in, and
+`routes.SetupRouter(deps)` receives its handlers the same way. The
+`internal/database` package owns only the connection and index creation.
 
 ## Authentication flow
 
@@ -133,7 +131,7 @@ returns only the authenticated user's own bookings.
 - **PII redaction**: public booking listings strip customer data.
 - **One-time exchange codes**: no JWT or Google token in URLs.
 - **Containers**: backend and frontend images are multi-stage, pinned
-  (`golang:1.22-alpine`, `alpine:3.20`, `node:20-alpine`, `mongo:7.0`), and
+  (`golang:1.27-alpine`, `alpine:3.20`, `node:22-alpine`, `mongo:7.0`), and
   run as non-root users (`app` / `node`). Mongo has no published host port —
   it is reachable only on the internal `app-network`.
 - **Healthchecks**: all three compose services define healthchecks, and
@@ -143,32 +141,60 @@ returns only the authenticated user's own bookings.
 
 ## Session management
 
-- **Access token**: JWT (HS256), 24h expiry, carrying a unique `jti` claim.
-- **Refresh token**: 32-byte `crypto/rand` hex, 30-day TTL, returned as
-  `data.refreshToken` by `POST /auth/exchange` and `POST /auth/refresh`. Only
-  its SHA-256 hash is persisted (`refresh_tokens` collection, TTL index on
-  `expiresAt`).
+- **Access token**: JWT (HS256), 30-minute default expiry (`JWT_TTL_MINUTES`,
+  clamped to 5–1440), carrying a unique `jti` claim.
+- **Refresh token**: 32-byte `crypto/rand` hex, 30-day TTL. It is set as an
+  `HttpOnly` cookie named `refresh_token`, scoped to path `/auth`, by
+  `POST /auth/exchange` and `POST /auth/refresh`. It is never returned in a
+  JSON body, and `POST /auth/refresh` ignores any token sent in the body.
+  Only its SHA-256 hash is persisted (`refresh_tokens` collection, TTL index
+  on `expiresAt`). Cookies use `SameSite=None; Secure` when `COOKIE_SECURE`
+  is on, and `SameSite=Lax` otherwise.
 - **Rotation**: every successful `POST /auth/refresh` deletes the presented
   token and issues a new pair, so a refresh token is single-use.
-- **Logout**: `POST /auth/logout` deletes all refresh tokens for the user and
-  blacklists the current JWT's `jti` (`revoked_tokens` collection, TTL index)
-  until it expires naturally; `AuthMiddleware` rejects blacklisted `jti`s.
+- **Logout**: `POST /auth/logout` deletes all refresh tokens for the user,
+  clears the refresh cookie, and blacklists the current JWT's `jti`
+  (`revoked_tokens` collection, TTL index) until it expires naturally;
+  `AuthMiddleware` rejects blacklisted `jti`s.
+
+## Booking consistency
+
+Double-booking is prevented by the database, not by the application alone:
+
+- Each pending or confirmed booking holds one `booking_slots` document per
+  minute of its time range, with a unique index on `(courtId, date, minute)`.
+- `Create` inserts the booking, then reserves its minutes. A conflict returns
+  `ErrConflict`, which the handler maps to HTTP 409, and the booking is
+  removed.
+- Cancelling a booking releases its minutes. Completed bookings keep their
+  minutes, which are only released by cancellation.
+- On every startup `ReconcileSlots` frees minutes held by inactive bookings,
+  and `BackfillSlots` reserves minutes for active bookings created before slot
+  reservation existed. Legacy rows that overlap or are malformed are skipped
+  and reported in the log.
+- A crash between inserting a booking and reserving its minutes leaves that
+  booking without minutes until the next startup backfills it.
 
 ## CI pipeline
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` and on
 all pull requests:
 
-- **backend** job: Go version pinned via `go.mod`; `go vet ./...`,
-  `go build ./...`, `go test -race -coverprofile=coverage.out ./...`, then
-  uploads the coverage artifact.
-- **frontend** job: Node 20, `npm ci`, `npm run build` (Nuxt production
-  build).
+- **backend** job: Go version pinned via `go.mod`; a `mongo:7.0` service
+  backs the integration tests (`MONGODB_TEST_URI`). Runs `go vet ./...`,
+  `go build ./...`, `go test -race -coverprofile=coverage.out ./...`, a
+  `govulncheck` scan, then uploads the coverage artifact.
+- **frontend** job: Node 22, `npm ci`, a production dependency audit,
+  typecheck, and `npm run build` (Nuxt production build).
 
 ## Frontend notes
 
 The Nuxt 3 app talks to the backend through `runtimeConfig.public.apiBase`;
-auth state lives in the `useAuth` composable (token in `localStorage`, user
-fetched from `/auth/me`). The Stage 4 frontend work adds a typed `User`
-interface to `useAuth`, disables devtools in production builds, and wires the
-409 conflict response into the BookingForm UX.
+auth state lives in the `useAuth` composable. The access token is kept in
+`localStorage` for its 30-minute lifetime, and the user is fetched from
+`/auth/me`. The refresh token is an `HttpOnly` cookie that the browser sends
+on `/auth/refresh`, `/auth/exchange`, and `/auth/logout` (`credentials:
+'include'`), so page scripts cannot read it. Devtools are disabled in
+production builds, and the 409 conflict response is shown in the BookingForm.
+The API base must be set in production (`NUXT_PUBLIC_API_BASE`); the server
+refuses to start without it.

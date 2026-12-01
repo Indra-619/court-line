@@ -1,6 +1,6 @@
-# 🤝 Contributing to Book Lapangan
+# 🤝 Contributing to CourtLine
 
-We love your input! We want to make contributing to **Book Lapangan** as easy and transparent as possible, whether it's:
+We love your input! We want to make contributing to **CourtLine** as easy and transparent as possible, whether it's:
 
 - 🐛 Reporting a bug
 - 📄 Discussing the current state of the code
