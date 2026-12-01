@@ -6,6 +6,19 @@ export default defineNuxtConfig({
 
     css: ['~/assets/css/main.css'],
 
+    // Headers for every page. A Content-Security-Policy is not set here yet:
+    // Nuxt injects inline scripts, so it needs per-request nonces first.
+    routeRules: {
+        '/**': {
+            headers: {
+                'X-Content-Type-Options': 'nosniff',
+                'X-Frame-Options': 'DENY',
+                'Referrer-Policy': 'strict-origin-when-cross-origin',
+                'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
+            }
+        }
+    },
+
     runtimeConfig: {
         public: {
             apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8080'
