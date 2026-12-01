@@ -135,9 +135,36 @@ returns only the authenticated user's own bookings.
   run as non-root users (`app` / `node`). Mongo has no published host port —
   it is reachable only on the internal `app-network`.
 - **Healthchecks**: all three compose services define healthchecks, and
-  `backend` waits for `mongo` to be healthy before starting.
+  `backend` waits for `mongo` to be healthy before starting. The backend and
+  frontend images also declare a `HEALTHCHECK`, so they report health when run
+  without compose.
+- **Rate limits**: `/auth/*` is limited to 20 requests per minute per client
+  IP. `POST` and `DELETE` on `/api/bookings` are limited to 30 per minute per
+  IP, before authentication, so anonymous write spam is counted too. Reads are
+  not limited. The client IP is only taken from `X-Forwarded-For` when the
+  peer is in `TRUSTED_PROXIES`.
+- **Security headers**: every API response sends `nosniff`, `X-Frame-Options:
+  DENY`, `Referrer-Policy: no-referrer`, a strict CSP (`default-src 'none'`),
+  and `Cross-Origin-Resource-Policy: same-site`. HSTS is added when cookies are
+  `Secure`. The frontend sends `nosniff`, `DENY`, a referrer policy, and a
+  `Permissions-Policy`. A frontend CSP is not set yet, because Nuxt inlines
+  scripts and needs per-request nonces.
+- **Request size**: bodies are capped at 1 MiB, enforced with
+  `http.MaxBytesReader` on every request.
+- **Admin audit log**: each successful court create, update, or delete, and
+  each booking status change, emits an `admin_action` structured log entry
+  (action, target, acting admin, client IP). These are log lines, not a
+  queryable store.
 - **CORS**: explicit origin allowlist (`localhost:3000`, `frontend:3000`)
   with credentials.
+
+## Listing and paging
+
+List endpoints take `limit` (default 50, max 100) and `offset`. The database
+applies both, sorted by `_id` so consecutive pages never skip or repeat a
+document. `GET /api/courts/:id/bookings` also takes an optional
+`date=YYYY-MM-DD`, filtered in the database, which the availability calendar
+uses to load one day.
 
 ## Session management
 
@@ -184,8 +211,17 @@ all pull requests:
   backs the integration tests (`MONGODB_TEST_URI`). Runs `go vet ./...`,
   `go build ./...`, `go test -race -coverprofile=coverage.out ./...`, a
   `govulncheck` scan, then uploads the coverage artifact.
+- **backend** job also enforces a **coverage gate**: the job fails when total
+  statement coverage drops below 40%.
 - **frontend** job: Node 22, `npm ci`, a production dependency audit,
-  typecheck, and `npm run build` (Nuxt production build).
+  typecheck, `npm test` (Vitest), and `npm run build` (Nuxt production build).
+
+`scripts/verify_build.sh` runs the same backend tests, frontend typecheck, and
+compose check locally on macOS and Linux (`scripts/verify_build.ps1` does the
+same in PowerShell).
+
+API contract: `docs/openapi.yaml` (OpenAPI 3.0.3) describes every registered
+route.
 
 ## Frontend notes
 
@@ -196,5 +232,9 @@ auth state lives in the `useAuth` composable. The access token is kept in
 on `/auth/refresh`, `/auth/exchange`, and `/auth/logout` (`credentials:
 'include'`), so page scripts cannot read it. Devtools are disabled in
 production builds, and the 409 conflict response is shown in the BookingForm.
+The home page loads courts with `useAsyncData`, so the list is server-rendered
+and reused when the user returns to it. Unit tests (Vitest) cover pure helpers
+such as the post-login redirect check; `useAuth` and components are not tested
+yet.
 The API base must be set in production (`NUXT_PUBLIC_API_BASE`); the server
 refuses to start without it.
