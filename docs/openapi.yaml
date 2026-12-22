@@ -306,6 +306,17 @@ paths:
         "409":
           $ref: "#/components/responses/Error"
 
+  /api/admin/reports/bookings.xlsx:
+    get:
+      summary: Download the booking report as Excel (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Workbook with Summary and Bookings sheets. }
+        "400": { description: Invalid date range. }
+        "403": { description: Not an admin. }
 
 components:
   securitySchemes:

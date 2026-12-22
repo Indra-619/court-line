@@ -185,6 +185,13 @@ func SetupRouter(deps Deps) *gin.Engine {
 			adminBookings.GET("", deps.Bookings.GetAllBookings)
 			adminBookings.PATCH("/:id/status", deps.Bookings.UpdateBookingStatus)
 		}
+
+		// Admin reports
+		admin := api.Group("/admin")
+		admin.Use(middleware.AuthMiddleware(), middleware.AdminMiddleware())
+		{
+			admin.GET("/reports/bookings.xlsx", deps.Bookings.ExportReport)
+		}
 	}
 
 	return r
