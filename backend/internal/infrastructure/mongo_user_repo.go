@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -37,6 +38,24 @@ func (r *MongoUserRepository) findBy(ctx context.Context, filter bson.M) (*entit
 	return userToEntity(&user), nil
 }
 
+func (r *MongoUserRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.User, error) {
+	cursor, err := r.coll.Find(ctx, bson.M{}, pageOptions(page).SetSort(bson.D{{Key: "_id", Value: -1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var users []models.User
+	if err := cursor.All(ctx, &users); err != nil {
+		return nil, err
+	}
+	out := make([]*entity.User, 0, len(users))
+	for i := range users {
+		out = append(out, userToEntity(&users[i]))
+	}
+	return out, nil
+}
+
 func (r *MongoUserRepository) FindByID(ctx context.Context, id string) (*entity.User, error) {
 	objID, err := parseID(id)
 	if err != nil {
@@ -55,6 +74,19 @@ func (r *MongoUserRepository) FindByGoogleID(ctx context.Context, googleID strin
 
 func (r *MongoUserRepository) UpsertGoogleUser(ctx context.Context, user *entity.User) error {
 	now := time.Now()
+
+	// Claim an account an admin added by email before its first sign-in.
+	claimed, err := r.coll.UpdateOne(ctx,
+		bson.M{"email": strings.ToLower(user.Email), "googleId": ""},
+		bson.M{"$set": bson.M{"googleId": user.GoogleID, "name": user.Name, "picture": user.Picture, "updatedAt": now}},
+	)
+	if err != nil {
+		return err
+	}
+	if claimed.MatchedCount > 0 {
+		return nil
+	}
+
 	filter := bson.M{"googleId": user.GoogleID}
 	update := bson.M{
 		"$set": bson.M{
@@ -70,7 +102,7 @@ func (r *MongoUserRepository) UpsertGoogleUser(ctx context.Context, user *entity
 		},
 	}
 	opts := options.Update().SetUpsert(true)
-	_, err := r.coll.UpdateOne(ctx, filter, update, opts)
+	_, err = r.coll.UpdateOne(ctx, filter, update, opts)
 	return err
 }
 

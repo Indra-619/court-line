@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,7 +17,8 @@ import (
 	"github.com/Indra-619/court-line/backend/pkg/config"
 )
 
-// Reports must be admin-only.
+// Reports and user management must be admin-only, and an admin must not be
+// able to change their own role.
 func TestAdminOnlyEndpoints(t *testing.T) {
 	t.Setenv("JWT_SECRET", strings.Repeat("s", 40))
 	config.MustLoad()
@@ -31,6 +33,7 @@ func TestAdminOnlyEndpoints(t *testing.T) {
 	r := SetupRouter(Deps{
 		Courts:   handlers.NewCourtHandler(courts),
 		Bookings: handlers.NewBookingHandler(testutil.NewFakeBookingRepository(), courts),
+		Users:    handlers.NewUserHandler(users),
 	})
 
 	token := func(id string) string {
@@ -54,6 +57,9 @@ func TestAdminOnlyEndpoints(t *testing.T) {
 
 	for _, ep := range []struct{ method, path, body string }{
 		{http.MethodGet, "/api/admin/reports/bookings.xlsx", ""},
+		{http.MethodGet, "/api/admin/users", ""},
+		{http.MethodPost, "/api/admin/users", `{"email":"x@example.test","role":"admin"}`},
+		{http.MethodPatch, "/api/admin/users/" + userID + "/role", `{"role":"admin"}`},
 	} {
 		if got := call(ep.method, ep.path, "", ep.body); got != http.StatusUnauthorized {
 			t.Errorf("anonymous %s %s: expected 401, got %d", ep.method, ep.path, got)
@@ -61,6 +67,28 @@ func TestAdminOnlyEndpoints(t *testing.T) {
 		if got := call(ep.method, ep.path, userID, ep.body); got != http.StatusForbidden {
 			t.Errorf("regular user %s %s: expected 403, got %d", ep.method, ep.path, got)
 		}
+	}
+	if users.Users[userID].Role != "user" || len(users.Users) != 2 {
+		t.Fatal("a rejected request changed users")
+	}
+
+	if got := call(http.MethodPatch, "/api/admin/users/"+adminID+"/role", adminID, `{"role":"user"}`); got != http.StatusConflict {
+		t.Errorf("self demotion: expected 409, got %d", got)
+	}
+	if got := call(http.MethodPost, "/api/admin/users", adminID, `{"email":"New@Example.test","role":"admin"}`); got != http.StatusCreated {
+		t.Fatalf("admin add: expected 201, got %d", got)
+	}
+	if got := call(http.MethodPost, "/api/admin/users", adminID, `{"email":"new@example.test","role":"user"}`); got != http.StatusConflict {
+		t.Errorf("duplicate email: expected 409, got %d", got)
+	}
+
+	// The first Google sign-in claims the invitation and keeps the role.
+	if err := users.UpsertGoogleUser(context.Background(), &entity.User{GoogleID: "g-new", Email: "new@example.test", Role: "user"}); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := users.FindByGoogleID(context.Background(), "g-new")
+	if err != nil || claimed.Role != "admin" || len(users.Users) != 3 {
+		t.Fatalf("invitation not claimed: %+v, %d users, %v", claimed, len(users.Users), err)
 	}
 
 	if got := call(http.MethodGet, "/api/admin/reports/bookings.xlsx?from=2030-02-01&to=2030-01-01", adminID, ""); got != http.StatusBadRequest {

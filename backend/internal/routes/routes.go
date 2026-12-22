@@ -45,6 +45,7 @@ type Deps struct {
 	Courts   *handlers.CourtHandler
 	Bookings *handlers.BookingHandler
 	Auth     *handlers.AuthHandler
+	Users    *handlers.UserHandler
 }
 
 // trustedProxies reads TRUSTED_PROXIES (comma-separated IPs or CIDRs) for
@@ -186,11 +187,14 @@ func SetupRouter(deps Deps) *gin.Engine {
 			adminBookings.PATCH("/:id/status", deps.Bookings.UpdateBookingStatus)
 		}
 
-		// Admin reports
+		// Admin reports and user management
 		admin := api.Group("/admin")
 		admin.Use(middleware.AuthMiddleware(), middleware.AdminMiddleware())
 		{
 			admin.GET("/reports/bookings.xlsx", deps.Bookings.ExportReport)
+			admin.GET("/users", deps.Users.ListUsers)
+			admin.POST("/users", deps.Users.CreateUser)
+			admin.PATCH("/users/:id/role", deps.Users.UpdateUserRole)
 		}
 	}
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -245,6 +246,18 @@ func NewFakeUserRepository() *FakeUserRepository {
 	return &FakeUserRepository{Users: make(map[string]*entity.User)}
 }
 
+func (f *FakeUserRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.User, error) {
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	all := make([]*entity.User, 0, len(f.Users))
+	for _, u := range f.Users {
+		all = append(all, u)
+	}
+	sort.Slice(all, func(a, b int) bool { return all[a].ID > all[b].ID })
+	return pageOf(all, page), nil
+}
+
 func (f *FakeUserRepository) FindByID(ctx context.Context, id string) (*entity.User, error) {
 	if f.Err != nil {
 		return nil, f.Err
@@ -416,6 +429,12 @@ func (f *FakeRevokedTokenRepository) Exists(ctx context.Context, jti string) (bo
 func (f *FakeUserRepository) UpsertGoogleUser(ctx context.Context, user *entity.User) error {
 	if f.Err != nil {
 		return f.Err
+	}
+	for _, u := range f.Users {
+		if u.GoogleID == "" && u.Email == strings.ToLower(user.Email) {
+			u.GoogleID, u.Name, u.Picture, u.UpdatedAt = user.GoogleID, user.Name, user.Picture, time.Now()
+			return nil
+		}
 	}
 	if existing, err := f.FindByGoogleID(ctx, user.GoogleID); err == nil {
 		existing.Email = user.Email

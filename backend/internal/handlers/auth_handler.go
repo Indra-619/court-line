@@ -151,6 +151,13 @@ func (h *AuthHandler) GoogleCallback(c *gin.Context) {
 		return
 	}
 
+	// Accounts added by an admin are claimed by email, so the email has to be
+	// one Google has verified belongs to this person.
+	if googleUser.ID == "" || !googleUser.VerifiedEmail {
+		c.JSON(http.StatusForbidden, gin.H{"error": "A verified Google email is required"})
+		return
+	}
+
 	// Upsert user: refresh profile fields, or insert with the default role
 	if err := h.users.UpsertGoogleUser(ctx, &entity.User{
 		GoogleID: googleUser.ID,

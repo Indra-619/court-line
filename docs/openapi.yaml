@@ -317,6 +317,28 @@ paths:
         "200": { description: Workbook with Summary and Bookings sheets. }
         "400": { description: Invalid date range. }
         "403": { description: Not an admin. }
+  /api/admin/users:
+    get:
+      summary: List users (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Users. }
+        "403": { description: Not an admin. }
+    post:
+      summary: Add a user by email before first sign-in (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "201": { description: User added. }
+        "409": { description: Email already registered. }
+  /api/admin/users/{id}/role:
+    patch:
+      summary: Change a user's role; not your own (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Role changed. }
+        "409": { description: Own role. }
 
 components:
   securitySchemes:

@@ -9,6 +9,7 @@
         <NuxtLink to="/" class="nav-link">Home</NuxtLink>
         <NuxtLink v-if="isLoggedIn" to="/bookings" class="nav-link">My Bookings</NuxtLink>
         <NuxtLink v-if="user?.role === 'admin'" to="/admin/bookings" class="nav-link">Admin</NuxtLink>
+        <NuxtLink v-if="user?.role === 'admin'" to="/admin/users" class="nav-link">Users</NuxtLink>
       </div>
 
       <div class="navbar-auth">

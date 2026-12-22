@@ -59,11 +59,15 @@ type BookingRepository interface {
 }
 
 type UserRepository interface {
+	// FindAll lists users, newest first.
+	FindAll(ctx context.Context, page Page) ([]*entity.User, error)
 	FindByID(ctx context.Context, id string) (*entity.User, error)
 	FindByEmail(ctx context.Context, email string) (*entity.User, error)
 	FindByGoogleID(ctx context.Context, googleID string) (*entity.User, error)
 	// UpsertGoogleUser inserts a user for the Google account or refreshes
-	// the profile fields of the existing one (role is set only on insert).
+	// the profile fields of the existing one (role is set only on insert). A
+	// user added by email who has not signed in yet is claimed instead, keeping
+	// the assigned role. Callers must pass only Google-verified emails.
 	UpsertGoogleUser(ctx context.Context, user *entity.User) error
 	Create(ctx context.Context, user *entity.User) error
 	Update(ctx context.Context, user *entity.User) error
