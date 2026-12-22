@@ -57,7 +57,7 @@ const slots = computed(() => {
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
 
   const active = bookings.value.filter(
-    (b) => b.status === 'pending' || b.status === 'confirmed'
+    (b) => b.status !== 'cancelled'
   )
 
   const result = []

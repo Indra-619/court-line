@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"errors"
+	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -126,6 +127,19 @@ func (r *MongoCourtRepository) Delete(ctx context.Context, id string) error {
 	objID, err := parseID(id)
 	if err != nil {
 		return err
+	}
+
+	// Refuse to orphan bookings that still hold court time from today on.
+	upcoming, err := r.coll.Database().Collection("bookings").CountDocuments(ctx, bson.M{
+		"courtId": objID,
+		"status":  bson.M{"$ne": "cancelled"},
+		"date":    bson.M{"$gte": time.Now().Format("2006-01-02")},
+	})
+	if err != nil {
+		return err
+	}
+	if upcoming > 0 {
+		return repository.ErrConflict
 	}
 
 	res, err := r.coll.DeleteOne(ctx, bson.M{"_id": objID})

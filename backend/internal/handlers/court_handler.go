@@ -78,7 +78,7 @@ func (h *CourtHandler) CreateCourt(c *gin.Context) {
 		Type:         input.Type,
 		Location:     input.Location,
 		Description:  input.Description,
-		PricePerHour: input.PricePerHour,
+		PricePerHour: *input.PricePerHour,
 		ImageURL:     input.ImageURL,
 		Facilities:   input.Facilities,
 		IsAvailable:  true,
@@ -133,7 +133,7 @@ func (h *CourtHandler) UpdateCourt(c *gin.Context) {
 		Type:         input.Type,
 		Location:     input.Location,
 		Description:  input.Description,
-		PricePerHour: input.PricePerHour,
+		PricePerHour: *input.PricePerHour,
 		ImageURL:     input.ImageURL,
 		Facilities:   input.Facilities,
 		IsAvailable:  isAvailable,
@@ -164,6 +164,10 @@ func (h *CourtHandler) DeleteCourt(c *gin.Context) {
 	}
 
 	if err := h.repo.Delete(ctx, idParam); err != nil {
+		if errors.Is(err, repository.ErrConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": "Court has upcoming bookings; set isAvailable to false instead"})
+			return
+		}
 		if errors.Is(err, repository.ErrNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Court not found"})
 			return

@@ -59,7 +59,7 @@
 
 <script setup>
 const config = useRuntimeConfig()
-const { isLoggedIn, loginWithGoogle, authFetch } = useAuth()
+const { isLoggedIn, authReady, loginWithGoogle, authFetch } = useAuth()
 
 const bookings = ref([])
 const loading = ref(true)
@@ -107,7 +107,7 @@ const formatStatus = (status) => {
   return statusMap[status] || status
 }
 
-onMounted(async () => {
+const loadBookings = async () => {
   if (!isLoggedIn.value) {
     loading.value = false
     return
@@ -128,7 +128,11 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
+}
+
+watch(authReady, (ready) => {
+  if (ready) loadBookings()
+}, { immediate: true })
 </script>
 
 <style scoped>

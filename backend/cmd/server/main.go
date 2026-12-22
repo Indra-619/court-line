@@ -5,6 +5,8 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"time"
+	_ "time/tzdata" // the runtime image has no zoneinfo
 
 	"github.com/gin-gonic/gin"
 
@@ -33,6 +35,17 @@ func main() {
 
 	// Validate required configuration before anything else starts
 	config.MustLoad()
+
+	// Booking dates and times are venue-local; containers default to UTC.
+	zone := os.Getenv("APP_TIMEZONE")
+	if zone == "" {
+		zone = "Asia/Jakarta"
+	}
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		log.Fatalf("invalid APP_TIMEZONE %q: %v", zone, err)
+	}
+	time.Local = location
 
 	// Connect to MongoDB
 	client, err := database.Connect()

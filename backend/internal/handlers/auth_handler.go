@@ -260,7 +260,8 @@ func (h *AuthHandler) RefreshToken(c *gin.Context) {
 	// token, and it is dead from this point on.
 	record, err := h.refreshTokens.FindAndDeleteByHash(ctx, tokenHash)
 	if err != nil {
-		clearRefreshCookie(c)
+		// Do not clear the cookie: a concurrent refresh may have just
+		// rotated it, and this response would delete the new one.
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired refresh token"})
 		return
 	}

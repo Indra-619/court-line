@@ -5,7 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -16,6 +19,16 @@ import (
 	"github.com/Indra-619/court-line/backend/pkg/pricing"
 	"github.com/Indra-619/court-line/backend/pkg/validate"
 )
+
+// Booking rules. Opening hours match the slots the frontend offers.
+const (
+	openMinute        = 6 * 60
+	closeMinute       = 23 * 60
+	minBookingMinutes = 60
+	maxNameLength     = 100
+)
+
+var phonePattern = regexp.MustCompile(`^\+?[0-9][0-9 -]{6,18}$`)
 
 // nowFn is injectable for tests.
 var nowFn = time.Now
@@ -90,6 +103,29 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	}
 	if endMinutes <= startMinutes {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "End time must be after start time"})
+		return
+	}
+
+	if startMinutes < openMinute || endMinutes > closeMinute {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Courts are open from 06:00 to 23:00"})
+		return
+	}
+	if endMinutes-startMinutes < minBookingMinutes {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Minimum booking length is 1 hour"})
+		return
+	}
+	if now := nowFn(); input.Date == now.Format("2006-01-02") && input.StartTime <= now.Format("15:04") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "That start time has already passed"})
+		return
+	}
+	input.CustomerName = strings.TrimSpace(input.CustomerName)
+	input.CustomerPhone = strings.TrimSpace(input.CustomerPhone)
+	if n := utf8.RuneCountInString(input.CustomerName); n == 0 || n > maxNameLength {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Name must be 1 to 100 characters"})
+		return
+	}
+	if !phonePattern.MatchString(input.CustomerPhone) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter a valid phone number"})
 		return
 	}
 

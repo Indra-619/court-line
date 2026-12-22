@@ -15,6 +15,7 @@ services:
       - JWT_TTL_MINUTES=${JWT_TTL_MINUTES:-30}
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - FRONTEND_URL=http://localhost:3000
+      - APP_TIMEZONE=${APP_TIMEZONE:-Asia/Jakarta}
     depends_on:
       mongo:
         condition: service_healthy
@@ -35,6 +36,8 @@ services:
       - "3000:3000"
     environment:
       - NUXT_PUBLIC_API_BASE=http://localhost:8080
+      # Server-side rendering runs inside this container, where localhost is not the API.
+      - NUXT_API_BASE_SERVER=http://backend:8080
     depends_on:
       backend:
         condition: service_started

@@ -46,11 +46,9 @@ const { loginWithGoogle, isLoggedIn } = useAuth()
 const router = useRouter()
 
 // Redirect if already logged in
-onMounted(() => {
-  if (isLoggedIn.value) {
-    router.push('/')
-  }
-})
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn) router.push('/')
+}, { immediate: true })
 </script>
 
 <style scoped>

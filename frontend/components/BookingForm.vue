@@ -105,14 +105,15 @@ watch(() => user.value, (newUser) => {
   }
 }, { immediate: true })
 
-const minDate = computed(() => {
-  const today = new Date()
-  return today.toISOString().split('T')[0]
-})
+const pad = (n) => String(n).padStart(2, '0')
+const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const minDate = computed(() => localDate(new Date()))
 
 const timeSlots = computed(() => {
   const slots = []
-  for (let i = 6; i <= 22; i++) {
+  const now = new Date()
+  const first = form.value.date === localDate(now) ? Math.max(6, now.getHours() + 1) : 6
+  for (let i = first; i <= 22; i++) {
     slots.push(`${i.toString().padStart(2, '0')}:00`)
   }
   return slots
@@ -126,6 +127,14 @@ const endTimeSlots = computed(() => {
     slots.push(`${i.toString().padStart(2, '0')}:00`)
   }
   return slots
+})
+
+// Picking today can make the chosen start time a past one.
+watch(timeSlots, (slots) => {
+  if (form.value.startTime && !slots.includes(form.value.startTime)) {
+    form.value.startTime = ''
+    form.value.endTime = ''
+  }
 })
 
 const estimatedPrice = computed(() => {

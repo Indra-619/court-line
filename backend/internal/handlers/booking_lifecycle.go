@@ -12,9 +12,8 @@ import (
 	"github.com/Indra-619/court-line/backend/internal/domain/repository"
 )
 
-// transitionInput is the admin status-change payload. Only confirmed
-// and completed are reachable through the admin endpoint; cancellation
-// is the user-facing DELETE flow.
+// transitionInput is the admin status-change payload. Admins can confirm,
+// complete or reject (cancel) a booking; users cancel through DELETE.
 type transitionInput struct {
 	Status string `json:"status" binding:"required"`
 }
@@ -73,6 +72,12 @@ func (h *BookingHandler) CancelBooking(c *gin.Context) {
 		return
 	}
 
+	// A booking that has already finished is history and stays as it is.
+	if booking.Date+" "+booking.EndTime <= nowFn().Format("2006-01-02 15:04") {
+		c.JSON(http.StatusConflict, gin.H{"error": "Finished bookings cannot be cancelled"})
+		return
+	}
+
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
 	defer cancel()
 	if err := h.bookings.UpdateStatus(ctx, idParam, booking.Status, entity.BookingStatusCancelled); err != nil {
@@ -88,7 +93,8 @@ func (h *BookingHandler) CancelBooking(c *gin.Context) {
 }
 
 // UpdateBookingStatus is the admin lifecycle transition:
-// pending -> confirmed -> completed. Cancelled bookings are terminal.
+// pending -> confirmed -> completed, with cancellation from pending or
+// confirmed. Completed and cancelled bookings are terminal.
 // PATCH /api/admin/bookings/:id/status
 func (h *BookingHandler) UpdateBookingStatus(c *gin.Context) {
 	booking, idParam, ok := h.findBookingByID(c)
@@ -108,17 +114,19 @@ func (h *BookingHandler) UpdateBookingStatus(c *gin.Context) {
 		target = entity.BookingStatusConfirmed
 	case string(entity.BookingStatusCompleted):
 		target = entity.BookingStatusCompleted
+	case string(entity.BookingStatusCancelled):
+		target = entity.BookingStatusCancelled
 	default:
-		c.JSON(http.StatusBadRequest, gin.H{"error": "status must be confirmed or completed"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "status must be confirmed, completed or cancelled"})
 		return
 	}
 
 	allowed := false
 	switch booking.Status {
 	case entity.BookingStatusPending:
-		allowed = target == entity.BookingStatusConfirmed || target == entity.BookingStatusCompleted
+		allowed = true
 	case entity.BookingStatusConfirmed:
-		allowed = target == entity.BookingStatusCompleted
+		allowed = target == entity.BookingStatusCompleted || target == entity.BookingStatusCancelled
 	}
 	if !allowed {
 		c.JSON(http.StatusConflict, gin.H{"error": "Invalid status transition from " + string(booking.Status)})

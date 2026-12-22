@@ -11,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"github.com/Indra-619/court-line/backend/internal/domain/entity"
 	"github.com/Indra-619/court-line/backend/internal/domain/repository"
 )
 
@@ -100,7 +101,7 @@ func (r *MongoBookingRepository) ReconcileSlots(ctx context.Context) (freed int,
 		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
 			return freed, err
 		}
-		if errors.Is(err, mongo.ErrNoDocuments) || (b.Status != "pending" && b.Status != "confirmed") {
+		if errors.Is(err, mongo.ErrNoDocuments) || !occupiesCourt(entity.BookingStatus(b.Status)) {
 			res, err := r.slots.DeleteMany(ctx, bson.M{"bookingId": id})
 			if err != nil {
 				return freed, err
@@ -111,12 +112,16 @@ func (r *MongoBookingRepository) ReconcileSlots(ctx context.Context) (freed int,
 	return freed, nil
 }
 
-// BackfillSlots reserves minutes for active bookings created before slot
-// reservation existed. It is idempotent: minutes already held by the same
+// BackfillSlots reserves minutes for bookings that hold court time but have no
+// slots: legacy rows, and completed bookings from today on, whose slots older
+// versions released at startup. It is idempotent: minutes already held by the same
 // booking are skipped. Minutes held by a different booking are left alone
 // and reported, because those legacy overlaps predate the constraint.
 func (r *MongoBookingRepository) BackfillSlots(ctx context.Context) (conflicts int, err error) {
-	cursor, err := r.coll.Find(ctx, bson.M{"status": bson.M{"$in": []string{"pending", "confirmed"}}})
+	cursor, err := r.coll.Find(ctx, bson.M{"$or": []bson.M{
+		{"status": bson.M{"$in": []string{"pending", "confirmed"}}},
+		{"status": "completed", "date": bson.M{"$gte": time.Now().Format("2006-01-02")}},
+	}})
 	if err != nil {
 		return 0, err
 	}

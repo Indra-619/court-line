@@ -59,12 +59,13 @@
 <script setup>
 const config = useRuntimeConfig()
 const { initAuth } = useAuth()
+const apiBase = (import.meta.server && config.apiBaseServer) || config.public.apiBase
 
 // Fetch every page of courts. The backend caps each page at 100.
 const fetchAllCourts = async () => {
   const all = []
   for (let offset = 0; ; offset += 100) {
-    const page = await $fetch(`${config.public.apiBase}/api/courts?limit=100&offset=${offset}`)
+    const page = await $fetch(`${apiBase}/api/courts?limit=100&offset=${offset}`)
     const data = page.data || []
     all.push(...data)
     if (data.length < 100) break
