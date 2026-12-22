@@ -84,6 +84,7 @@ func main() {
 		Courts:   handlers.NewCourtHandler(courtRepo),
 		Bookings: handlers.NewBookingHandler(bookingRepo, courtRepo),
 		Auth:     handlers.NewAuthHandler(userRepo, refreshTokenRepo, revokedTokenRepo),
+		Users:    handlers.NewUserHandler(userRepo),
 	}
 
 	// Setup router

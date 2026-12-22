@@ -115,3 +115,11 @@ To promote a user to admin, sign in once with their Google account, then run:
 ```
 
 This requires `mongosh` and a running MongoDB at `mongodb://localhost:27017/booklapangan`.
+
+With Docker Compose, MongoDB is not published on the host, so promote the first admin inside the container:
+
+```bash
+docker compose exec mongo mongosh booklapangan --eval 'db.users.updateOne({email:"user@example.com"},{$set:{role:"admin"}})'
+```
+
+After the first admin exists, add the others from the **Users** page.

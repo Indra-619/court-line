@@ -294,3 +294,22 @@ func TestDeleteCourtRefusedWhileBooked(t *testing.T) {
 		t.Fatalf("delete after cancel: %v", err)
 	}
 }
+
+// An account added by email is claimed at first Google sign-in, keeping its role.
+func TestUpsertClaimsAccountAddedByEmail(t *testing.T) {
+	repo, cleanup := setupSlotTest(t)
+	defer cleanup()
+	ctx := context.Background()
+	users := &MongoUserRepository{coll: repo.coll.Database().Collection("users")}
+
+	if err := users.Create(ctx, &entity.User{Email: "new@example.test", Role: "admin"}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := users.UpsertGoogleUser(ctx, &entity.User{GoogleID: "g1", Email: "New@example.test", Name: "N", Role: "user"}); err != nil {
+		t.Fatalf("upsert: %v", err)
+	}
+	all, err := users.FindAll(ctx, repository.Page{Limit: 10})
+	if err != nil || len(all) != 1 || all[0].Role != "admin" || all[0].GoogleID != "g1" {
+		t.Fatalf("expected one claimed admin, got %+v (%v)", all, err)
+	}
+}
