@@ -147,13 +147,13 @@ onMounted(fetchBookings)
   font-size: 0.8rem;
   font-weight: 600;
   background: rgba(34, 197, 94, 0.15);
-  color: #22c55e;
+  color: #1d6b45;
   border: 1px solid rgba(34, 197, 94, 0.3);
 }
 
 .slot-booked {
   background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
+  color: #b3261e;
   border-color: rgba(239, 68, 68, 0.3);
 }
 
@@ -186,7 +186,7 @@ onMounted(fetchBookings)
   display: inline-block;
 }
 
-.dot-free { background: #22c55e; }
-.dot-booked { background: #ef4444; }
+.dot-free { background: #1d6b45; }
+.dot-booked { background: #b3261e; }
 .dot-past { background: var(--color-text-muted); }
 </style>

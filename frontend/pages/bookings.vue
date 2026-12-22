@@ -12,12 +12,11 @@
       </div>
 
       <div v-else-if="!isLoggedIn" class="login-prompt">
-        <p>Please login to view your bookings</p>
-        <button @click="loginWithGoogle" class="btn btn-primary">Login with Google</button>
+        <p>Please sign in to view your bookings</p>
+        <button @click="loginWithGoogle" class="btn btn-primary">Sign in with Google</button>
       </div>
 
       <div v-else-if="bookings.length === 0" class="empty-state">
-        <span class="empty-icon">📅</span>
         <h2>No bookings yet</h2>
         <p>Start by booking your first court!</p>
         <NuxtLink to="/" class="btn btn-primary">Browse Courts</NuxtLink>
@@ -160,10 +159,6 @@ watch(authReady, (ready) => {
   text-align: center;
 }
 
-.empty-icon {
-  font-size: 4rem;
-}
-
 .bookings-list {
   display: flex;
   flex-direction: column;
@@ -190,22 +185,22 @@ watch(authReady, (ready) => {
 
 .status-pending {
   background: rgba(245, 158, 11, 0.2);
-  color: #f59e0b;
+  color: #8a5800;
 }
 
 .status-confirmed {
   background: rgba(34, 197, 94, 0.2);
-  color: #22c55e;
+  color: #1d6b45;
 }
 
 .status-cancelled {
   background: rgba(239, 68, 68, 0.2);
-  color: #ef4444;
+  color: #b3261e;
 }
 
 .status-completed {
   background: rgba(99, 102, 241, 0.2);
-  color: #6366f1;
+  color: #3b4a8c;
 }
 
 .booking-info h3 {
@@ -237,7 +232,7 @@ watch(authReady, (ready) => {
 
 .btn-danger {
   background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
+  color: #b3261e;
   border: 1px solid rgba(239, 68, 68, 0.4);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -262,12 +257,12 @@ watch(authReady, (ready) => {
 
 .action-success {
   background: rgba(34, 197, 94, 0.15);
-  color: #22c55e;
+  color: #1d6b45;
 }
 
 .action-error {
   background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
+  color: #b3261e;
 }
 
 @media (max-width: 768px) {

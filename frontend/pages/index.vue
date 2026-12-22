@@ -1,39 +1,34 @@
 <template>
   <div>
-    <!-- Hero Section -->
-    <section class="hero">
-      <div class="container hero-content">
-        <h1 class="hero-title">
-          Book Your Favorite
-          <span class="gradient-text">Sports Court</span>
-        </h1>
-        <p class="hero-subtitle">
-          Find and reserve the best sports venues in your area. 
-          Fast, easy, and hassle-free booking experience.
-        </p>
-        <div class="hero-stats">
-          <div class="stat-item">
-            <span class="stat-number">50+</span>
-            <span class="stat-label">Courts</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-number">1000+</span>
-            <span class="stat-label">Bookings</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-number">24/7</span>
-            <span class="stat-label">Available</span>
-          </div>
+    <section class="banner">
+      <div class="container banner-content">
+        <div>
+          <h1>Book a court.<br />Go play.</h1>
+          <p>Futsal, badminton and basketball, open daily 06:00–23:00.</p>
+        </div>
+        <div class="banner-art" aria-hidden="true">
+          <CourtArt type="futsal" />
         </div>
       </div>
     </section>
 
-    <!-- Courts Section -->
     <section class="courts-section">
       <div class="container">
         <div class="section-header">
-          <h2>Available Courts</h2>
-          <p class="text-muted">Choose from our wide selection of sports venues</p>
+          <h2>Pick your court</h2>
+          <div v-if="sports.length > 1" class="filters" role="group" aria-label="Filter by sport">
+            <button
+              v-for="name in ['All', ...sports]"
+              :key="name"
+              type="button"
+              class="chip"
+              :class="{ 'chip-active': sport === name }"
+              :aria-pressed="sport === name"
+              @click="sport = name"
+            >
+              {{ name }}
+            </button>
+          </div>
         </div>
 
         <div v-if="loading" class="loading-container">
@@ -49,7 +44,7 @@
         </div>
 
         <div v-else class="grid grid-cols-3">
-          <CourtCard v-for="court in courts" :key="court.id" :court="court" />
+          <CourtCard v-for="court in visibleCourts" :key="court.id" :court="court" />
         </div>
       </div>
     </section>
@@ -58,7 +53,6 @@
 
 <script setup>
 const config = useRuntimeConfig()
-const { initAuth } = useAuth()
 const apiBase = (import.meta.server && config.apiBaseServer) || config.public.apiBase
 
 // Fetch every page of courts. The backend caps each page at 100.
@@ -82,105 +76,94 @@ const { data: courtsData, pending, error } = await useAsyncData('home-courts', f
 
 const courts = computed(() => courtsData.value ?? [])
 const loading = pending
+
+const sport = ref('All')
+const sports = computed(() => [...new Set(courts.value.map((c) => c.type))].sort())
+const visibleCourts = computed(() =>
+  sport.value === 'All' ? courts.value : courts.value.filter((c) => c.type === sport.value)
+)
 // Show an explicit error instead of invented courts that users could try to book.
 const loadError = computed(() => !!error.value)
-
-onMounted(() => {
-  initAuth()
-})
 </script>
 
 <style scoped>
-.hero {
-  background: linear-gradient(135deg, var(--color-surface) 0%, var(--color-background) 100%);
-  padding: 5rem 0;
-  position: relative;
-  overflow: hidden;
+.banner {
+  background: #12281d;
+  color: #ffffff;
+  padding: 2.5rem 0;
 }
 
-.hero::before {
-  content: '';
-  position: absolute;
-  top: -50%;
-  right: -20%;
-  width: 600px;
-  height: 600px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.15) 0%, transparent 70%);
-  border-radius: 50%;
-}
-
-.hero::after {
-  content: '';
-  position: absolute;
-  bottom: -30%;
-  left: -10%;
-  width: 400px;
-  height: 400px;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.1) 0%, transparent 70%);
-  border-radius: 50%;
-}
-
-.hero-content {
-  position: relative;
-  z-index: 1;
-  text-align: center;
-}
-
-.hero-title {
-  font-size: 3.5rem;
-  font-weight: 800;
-  margin-bottom: 1.5rem;
-  line-height: 1.1;
-}
-
-.gradient-text {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.hero-subtitle {
-  font-size: 1.25rem;
-  color: var(--color-text-muted);
-  max-width: 600px;
-  margin: 0 auto 3rem;
-}
-
-.hero-stats {
-  display: flex;
-  justify-content: center;
-  gap: 4rem;
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
+.banner-content {
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  gap: 2rem;
   align-items: center;
 }
 
-.stat-number {
-  font-size: 2.5rem;
+.banner h1 {
+  font-size: clamp(2.25rem, 6vw, 4rem);
   font-weight: 800;
-  color: var(--color-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  margin-bottom: 0.75rem;
 }
 
-.stat-label {
-  font-size: 1rem;
-  color: var(--color-text-muted);
+.banner p {
+  color: #c4d8cc;
+  font-size: 1.05rem;
+}
+
+.banner-art {
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  overflow: hidden;
+  transform: rotate(-3deg);
 }
 
 .courts-section {
-  padding: 4rem 0;
+  padding: 2rem 0 4rem;
 }
 
 .section-header {
-  text-align: center;
-  margin-bottom: 3rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .section-header h2 {
-  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chip {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.chip-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+@media (max-width: 800px) {
+  .banner-content {
+    grid-template-columns: 1fr;
+  }
 }
 
 .loading-container {
@@ -195,19 +178,5 @@ onMounted(() => {
   text-align: center;
   padding: 3rem;
   color: var(--color-text-muted);
-}
-
-@media (max-width: 768px) {
-  .hero-title {
-    font-size: 2.5rem;
-  }
-  
-  .hero-stats {
-    gap: 2rem;
-  }
-  
-  .stat-number {
-    font-size: 1.75rem;
-  }
 }
 </style>

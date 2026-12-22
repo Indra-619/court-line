@@ -207,7 +207,7 @@ const submitBooking = async () => {
   background: var(--color-surface);
   padding: 1.5rem;
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border);
 }
 
 .form-title {

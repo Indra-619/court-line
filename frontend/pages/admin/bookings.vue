@@ -9,8 +9,8 @@
       </div>
 
       <div v-else-if="!isLoggedIn" class="empty-state">
-        <p>Please login to access the admin dashboard.</p>
-        <button @click="loginWithGoogle" class="btn btn-primary">Login with Google</button>
+        <p>Please sign in to access the admin dashboard.</p>
+        <button @click="loginWithGoogle" class="btn btn-primary">Sign in with Google</button>
       </div>
 
       <div v-else-if="user?.role !== 'admin'" class="empty-state">
@@ -188,14 +188,14 @@ watch(authReady, (ready) => {
 
 <style scoped>
 .admin-page {
-  padding-top: 100px;
+  padding-top: 2rem;
   padding-bottom: 4rem;
   min-height: 100vh;
 }
 
 .page-title {
-  font-size: 2.5rem;
-  margin-bottom: 0.5rem;
+  font-size: 1.75rem;
+  margin-bottom: 0.25rem;
 }
 
 .page-subtitle {
@@ -247,10 +247,10 @@ watch(authReady, (ready) => {
   text-transform: uppercase;
 }
 
-.status-pending { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
-.status-confirmed { background: rgba(34, 197, 94, 0.2); color: #22c55e; }
-.status-cancelled { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
-.status-completed { background: rgba(99, 102, 241, 0.2); color: #6366f1; }
+.status-pending { background: rgba(245, 158, 11, 0.2); color: #8a5800; }
+.status-confirmed { background: rgba(34, 197, 94, 0.2); color: #1d6b45; }
+.status-cancelled { background: rgba(239, 68, 68, 0.2); color: #b3261e; }
+.status-completed { background: rgba(99, 102, 241, 0.2); color: #3b4a8c; }
 
 /* Stays a table cell so its row border lines up with the others. */
 .actions-cell {
@@ -271,13 +271,13 @@ watch(authReady, (ready) => {
 
 .btn-confirm {
   background: rgba(34, 197, 94, 0.15);
-  color: #22c55e;
+  color: #1d6b45;
   border-color: rgba(34, 197, 94, 0.4);
 }
 
 .btn-complete {
   background: rgba(99, 102, 241, 0.15);
-  color: #6366f1;
+  color: #3b4a8c;
   border-color: rgba(99, 102, 241, 0.4);
 }
 
@@ -320,8 +320,8 @@ watch(authReady, (ready) => {
   font-size: 0.9rem;
 }
 
-.action-success { background: rgba(34, 197, 94, 0.15); color: #22c55e; }
-.action-error { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
+.action-success { background: rgba(34, 197, 94, 0.15); color: #1d6b45; }
+.action-error { background: rgba(239, 68, 68, 0.15); color: #b3261e; }
 
 .loading-container,
 .empty-state,
@@ -335,7 +335,7 @@ watch(authReady, (ready) => {
 }
 
 .error-state {
-  color: #ef4444;
+  color: #b3261e;
 }
 
 .spinner {

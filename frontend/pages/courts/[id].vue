@@ -19,15 +19,14 @@
           </NuxtLink>
 
           <div class="court-image">
-            <img :src="court.imageUrl || defaultImage" :alt="court.name" />
-            <span class="badge badge-primary">{{ court.type }}</span>
+            <img v-if="court.imageUrl" :src="court.imageUrl" :alt="court.name" />
+            <CourtArt v-else :type="court.type" />
           </div>
 
           <h1 class="court-name">{{ court.name }}</h1>
           
           <div class="court-location">
-            <span class="icon">📍</span>
-            {{ court.location }}
+            {{ court.type }} · {{ court.location }}
           </div>
 
           <div class="court-price">
@@ -35,9 +34,9 @@
             <span class="price-unit">per hour</span>
           </div>
 
-          <div class="court-description">
+          <div v-if="court.description" class="court-description">
             <h3>Description</h3>
-            <p>{{ court.description || 'A well-maintained sports venue with excellent facilities. Perfect for your games and practice sessions.' }}</p>
+            <p>{{ court.description }}</p>
           </div>
 
           <div v-if="court.facilities?.length" class="court-facilities">
@@ -81,7 +80,6 @@ const config = useRuntimeConfig()
 const court = ref(null)
 const loading = ref(true)
 const calendarKey = ref(0)
-const defaultImage = 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=800&h=500&fit=crop'
 
 const toast = ref({
   show: false,
@@ -155,9 +153,13 @@ onMounted(async () => {
   margin-bottom: 1.5rem;
 }
 
+.court-image :deep(.court-art) {
+  height: 300px;
+}
+
 .court-image img {
   width: 100%;
-  height: 400px;
+  height: 300px;
   object-fit: cover;
 }
 
@@ -189,9 +191,9 @@ onMounted(async () => {
 }
 
 .court-price .price {
-  font-size: 2rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  color: var(--color-secondary);
+  color: var(--color-text);
 }
 
 .court-price .price-unit {
@@ -234,7 +236,7 @@ onMounted(async () => {
 
 .unavailable-banner {
   background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  color: #b3261e;
   border: 1px solid rgba(239, 68, 68, 0.3);
   border-radius: var(--radius-lg);
   padding: 1.5rem;

@@ -1,22 +1,21 @@
 <template>
   <NuxtLink :to="`/courts/${court.id}`" class="court-card card">
     <div class="card-image">
-      <img :src="court.imageUrl || defaultImage" :alt="court.name" />
+      <img v-if="court.imageUrl" :src="court.imageUrl" :alt="court.name" />
+      <CourtArt v-else :type="court.type" />
       <span class="badge badge-primary">{{ court.type }}</span>
     </div>
     <div class="card-content">
       <h3 class="card-title">{{ court.name }}</h3>
       <p class="card-location">
-        <span class="location-icon">📍</span>
         {{ court.location }}
       </p>
       <div class="card-footer">
         <div class="price">
           Rp {{ formatPrice(court.pricePerHour) }}
-          <span class="price-unit">/jam</span>
+          <span class="price-unit">per hour</span>
         </div>
-        <span v-if="court.isAvailable" class="badge badge-success">Available</span>
-        <span v-else class="badge badge-warning">Booked</span>
+        <span v-if="!court.isAvailable" class="badge badge-warning">Unavailable</span>
       </div>
     </div>
   </NuxtLink>
@@ -30,8 +29,6 @@ const props = defineProps({
   }
 })
 
-const defaultImage = 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?w=400&h=300&fit=crop'
-
 const formatPrice = (price) => {
   return new Intl.NumberFormat('id-ID').format(price)
 }
@@ -40,15 +37,34 @@ const formatPrice = (price) => {
 <style scoped>
 .court-card {
   display: block;
-  background: var(--color-surface);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
-.court-card:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 20px 40px rgba(99, 102, 241, 0.15);
+.court-card {
+  border-radius: 14px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.court-card:hover,
+.court-card:focus-visible {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 24px rgba(21, 46, 33, 0.16);
+}
+
+/* The ball gets kicked when you point at a card. */
+.card-image :deep(.ball) {
+  translate: 0 0;
+  transition: translate 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.court-card:hover .card-image :deep(.ball) {
+  translate: 34px -24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .court-card,
+  .card-image :deep(.ball) {
+    transition: none;
+  }
 }
 
 .card-image {
@@ -61,11 +77,6 @@ const formatPrice = (price) => {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.3s ease;
-}
-
-.court-card:hover .card-image img {
-  transform: scale(1.05);
 }
 
 .card-image .badge {
@@ -92,10 +103,6 @@ const formatPrice = (price) => {
   color: var(--color-text-muted);
   font-size: 0.875rem;
   margin-bottom: 1rem;
-}
-
-.location-icon {
-  font-size: 0.875rem;
 }
 
 .card-footer {
