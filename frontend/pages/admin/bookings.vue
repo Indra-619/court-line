@@ -26,6 +26,22 @@
       <div v-else-if="error" class="error-state">{{ error }}</div>
 
       <template v-else>
+      <section class="export">
+        <h2 class="section-title">Download report</h2>
+        <p class="section-note">
+          Excel file with a court summary and every booking. Leave the dates empty for all time.
+          For Google Sheets, upload the file to Google Drive and open it with Sheets.
+        </p>
+        <div class="export-row">
+          <label>From <input v-model="range.from" type="date" class="form-input" /></label>
+          <label>To <input v-model="range.to" type="date" class="form-input" /></label>
+          <button type="button" class="btn btn-primary" :disabled="exporting" @click="downloadReport">
+            {{ exporting ? 'Preparing...' : 'Download Excel' }}
+          </button>
+        </div>
+        <p v-if="exportError" class="export-error" role="alert">{{ exportError }}</p>
+      </section>
+
       <section class="popular">
         <h2 class="section-title">Most booked courts</h2>
         <p class="section-note">All time, not counting cancelled bookings. Select a court to see who booked it.</p>
@@ -151,6 +167,37 @@ const limit = 50
 const offset = ref(0)
 
 const selectedCourt = ref('')
+
+const range = ref({ from: '', to: '' })
+const exporting = ref(false)
+const exportError = ref('')
+
+const downloadReport = async () => {
+  exportError.value = ''
+  const { from, to } = range.value
+  if (from && to && from > to) {
+    exportError.value = 'The start date must not be after the end date.'
+    return
+  }
+  exporting.value = true
+  try {
+    const query = new URLSearchParams()
+    if (from) query.set('from', from)
+    if (to) query.set('to', to)
+    const file = await authFetch(`${config.public.apiBase}/api/admin/reports/bookings.xlsx?${query}`, {
+      responseType: 'blob'
+    })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(file)
+    link.download = `courtline-report${from ? `-from-${from}` : ''}${to ? `-to-${to}` : ''}.xlsx`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch {
+    exportError.value = 'Could not create the report. Please try again.'
+  } finally {
+    exporting.value = false
+  }
+}
 
 const formatHours = (hours) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(hours)
 const toMinutes = (clock) => {
@@ -283,6 +330,33 @@ watch(authReady, (ready) => {
 </script>
 
 <style scoped>
+.export {
+  margin-bottom: 2rem;
+  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.export-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.export-row .form-input {
+  display: block;
+  width: auto;
+}
+
+.export-error {
+  margin-top: 0.5rem;
+  color: var(--color-error);
+  font-size: 0.875rem;
+}
+
 .section-title {
   font-size: 1.25rem;
 }
