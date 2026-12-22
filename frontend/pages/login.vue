@@ -3,9 +3,8 @@
     <div class="container">
       <div class="login-card">
         <div class="login-header">
-          <span class="logo">🏟️</span>
-          <h1>Welcome to CourtLine</h1>
-          <p>Sign in to book your favorite sports venue</p>
+          <h1>Sign in</h1>
+          <p>Use your Google account to book a court.</p>
         </div>
 
         <button @click="loginWithGoogle" class="btn btn-google btn-full">
@@ -17,21 +16,6 @@
           </svg>
           Continue with Google
         </button>
-
-        <div class="login-features">
-          <div class="feature">
-            <span class="feature-icon">⚡</span>
-            <span>Quick booking</span>
-          </div>
-          <div class="feature">
-            <span class="feature-icon">📅</span>
-            <span>Manage reservations</span>
-          </div>
-          <div class="feature">
-            <span class="feature-icon">🔒</span>
-            <span>Secure payment</span>
-          </div>
-        </div>
 
         <NuxtLink to="/" class="back-link">
           ← Back to home
@@ -53,31 +37,23 @@ watch(isLoggedIn, (loggedIn) => {
 
 <style scoped>
 .login-page {
-  min-height: 100vh;
   display: flex;
-  align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--color-background) 0%, var(--color-surface) 100%);
+  padding: 4rem 0;
 }
 
 .login-card {
   background: var(--color-surface);
-  padding: 3rem;
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
-  max-width: 420px;
-  width: 100%;
+  border: 1px solid var(--color-border);
+  padding: 2rem;
+  border-radius: var(--radius-lg);
+  max-width: 380px;
+  margin: 0 auto;
   text-align: center;
 }
 
 .login-header {
   margin-bottom: 2rem;
-}
-
-.logo {
-  font-size: 3rem;
-  display: block;
-  margin-bottom: 1rem;
 }
 
 .login-header h1 {
@@ -93,29 +69,7 @@ watch(isLoggedIn, (loggedIn) => {
   width: 100%;
   padding: 1rem;
   font-size: 1rem;
-  margin-bottom: 2rem;
-}
-
-.login-features {
-  display: flex;
-  justify-content: space-around;
-  padding: 1.5rem 0;
-  border-top: 1px solid var(--color-surface-light);
-  border-bottom: 1px solid var(--color-surface-light);
   margin-bottom: 1.5rem;
-}
-
-.feature {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.feature-icon {
-  font-size: 1.5rem;
 }
 
 .back-link {

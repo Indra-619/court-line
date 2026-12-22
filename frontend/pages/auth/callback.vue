@@ -3,7 +3,6 @@
     <div class="container">
       <div class="callback-content">
         <div v-if="error" class="error-state">
-          <span class="icon">❌</span>
           <h2>Authentication Failed</h2>
           <p>{{ error }}</p>
           <NuxtLink to="/" class="btn btn-primary">Back to Home</NuxtLink>
@@ -87,7 +86,4 @@ onMounted(async () => {
   color: var(--color-text-muted);
 }
 
-.error-state .icon {
-  font-size: 3rem;
-}
 </style>
