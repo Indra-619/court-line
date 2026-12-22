@@ -239,3 +239,58 @@ func TestPagingIsStableAcrossWindows(t *testing.T) {
 		t.Fatalf("date filter in the database: expected 1, got %d (err %v)", len(byDate), err)
 	}
 }
+
+// Completing a booking keeps its minutes, also across a restart's reconcile
+// and backfill.
+func TestCompletedBookingKeepsItsSlot(t *testing.T) {
+	repo, cleanup := setupSlotTest(t)
+	defer cleanup()
+	ctx := context.Background()
+	court := primitive.NewObjectID().Hex()
+
+	b := newBooking(court, "19:00", "20:00")
+	if err := repo.Create(ctx, b); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := repo.UpdateStatus(ctx, b.ID, entity.BookingStatusPending, entity.BookingStatusCompleted); err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if freed, err := repo.ReconcileSlots(ctx); err != nil || freed != 0 {
+		t.Fatalf("reconcile freed %d, err %v", freed, err)
+	}
+	// Older versions released these slots; backfill must restore them.
+	if _, err := repo.slots.DeleteMany(ctx, bson.M{}); err != nil {
+		t.Fatalf("simulate: %v", err)
+	}
+	if conflicts, err := repo.BackfillSlots(ctx); err != nil || conflicts != 0 {
+		t.Fatalf("backfill conflicts %d, err %v", conflicts, err)
+	}
+	if err := repo.Create(ctx, newBooking(court, "19:00", "20:00")); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("completed booking must still block, got %v", err)
+	}
+}
+
+func TestDeleteCourtRefusedWhileBooked(t *testing.T) {
+	repo, cleanup := setupSlotTest(t)
+	defer cleanup()
+	ctx := context.Background()
+	courts := &MongoCourtRepository{coll: repo.coll.Database().Collection("courts")}
+
+	court := &entity.Court{Name: "A"}
+	if err := courts.Create(ctx, court); err != nil {
+		t.Fatalf("create court: %v", err)
+	}
+	b := newBooking(court.ID, "10:00", "11:00")
+	if err := repo.Create(ctx, b); err != nil {
+		t.Fatalf("create booking: %v", err)
+	}
+	if err := courts.Delete(ctx, court.ID); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("expected ErrConflict, got %v", err)
+	}
+	if err := repo.UpdateStatus(ctx, b.ID, entity.BookingStatusPending, entity.BookingStatusCancelled); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if err := courts.Delete(ctx, court.ID); err != nil {
+		t.Fatalf("delete after cancel: %v", err)
+	}
+}

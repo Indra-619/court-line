@@ -35,6 +35,8 @@ type CourtRepository interface {
 	FindByID(ctx context.Context, id string) (*entity.Court, error)
 	Create(ctx context.Context, court *entity.Court) error
 	Update(ctx context.Context, court *entity.Court) error
+	// Delete returns ErrConflict while the court has bookings from today on
+	// that are not cancelled.
 	Delete(ctx context.Context, id string) error
 }
 
@@ -45,7 +47,7 @@ type BookingRepository interface {
 	// FindByCourtID returns every booking for a court, any status.
 	// FindByCourtID returns a court's bookings. An empty date means all dates.
 	FindByCourtID(ctx context.Context, courtID, date string, page Page) ([]*entity.Booking, error)
-	// FindActiveByCourtAndDate returns pending/confirmed bookings for a
+	// FindActiveByCourtAndDate returns non-cancelled bookings for a
 	// court on a given date; used for the double-booking overlap check.
 	FindActiveByCourtAndDate(ctx context.Context, courtID, date string) ([]*entity.Booking, error)
 	Create(ctx context.Context, booking *entity.Booking) error

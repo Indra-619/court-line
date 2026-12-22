@@ -126,7 +126,9 @@ func TestAdminStatusTransitions(t *testing.T) {
 		{entity.BookingStatusConfirmed, "confirmed", http.StatusConflict},
 		{entity.BookingStatusCompleted, "confirmed", http.StatusConflict},
 		{entity.BookingStatusCancelled, "confirmed", http.StatusConflict},
-		{entity.BookingStatusPending, "cancelled", http.StatusBadRequest},
+		{entity.BookingStatusPending, "cancelled", http.StatusOK},
+		{entity.BookingStatusConfirmed, "cancelled", http.StatusOK},
+		{entity.BookingStatusCompleted, "cancelled", http.StatusConflict},
 		{entity.BookingStatusPending, "bogus", http.StatusBadRequest},
 	}
 	for _, tc := range cases {

@@ -47,7 +47,7 @@ onMounted(async () => {
       }
     )
 
-    setToken(response.data.token)
+    await setToken(response.data.token)
     // Redirect to home or previous page (same-origin paths only)
     router.push(sanitizeRedirect(route.query.redirect))
   } catch (e) {

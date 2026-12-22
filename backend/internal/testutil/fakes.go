@@ -106,7 +106,7 @@ func (f *FakeBookingRepository) FindAll(ctx context.Context, page repository.Pag
 	if f.Err != nil {
 		return nil, f.Err
 	}
-	return pageOf(f.Bookings, page), nil
+	return pageOf(newestFirst(f.Bookings), page), nil
 }
 
 func (f *FakeBookingRepository) FindByID(ctx context.Context, id string) (*entity.Booking, error) {
@@ -131,7 +131,7 @@ func (f *FakeBookingRepository) FindByUserID(ctx context.Context, userID string,
 			out = append(out, b)
 		}
 	}
-	return pageOf(out, page), nil
+	return pageOf(newestFirst(out), page), nil
 }
 
 func (f *FakeBookingRepository) FindByCourtID(ctx context.Context, courtID, date string, page repository.Page) ([]*entity.Booking, error) {
@@ -140,7 +140,7 @@ func (f *FakeBookingRepository) FindByCourtID(ctx context.Context, courtID, date
 	}
 	out := make([]*entity.Booking, 0)
 	for _, b := range f.Bookings {
-		if b.CourtID == courtID && (date == "" || b.Date == date) {
+		if b.CourtID == courtID && (date == "" || (b.Date == date && b.Status != entity.BookingStatusCancelled)) {
 			out = append(out, b)
 		}
 	}
@@ -148,6 +148,13 @@ func (f *FakeBookingRepository) FindByCourtID(ctx context.Context, courtID, date
 }
 
 // pageOf returns one window of items, mirroring the database paging.
+// newestFirst mirrors the Mongo booking sort without reordering the fake's data.
+func newestFirst(in []*entity.Booking) []*entity.Booking {
+	out := append([]*entity.Booking{}, in...)
+	sort.SliceStable(out, func(a, b int) bool { return out[a].ID > out[b].ID })
+	return out
+}
+
 func pageOf[T any](items []T, page repository.Page) []T {
 	if page.Offset >= len(items) {
 		return []T{}
@@ -168,7 +175,7 @@ func (f *FakeBookingRepository) FindActiveByCourtAndDate(ctx context.Context, co
 		if b.CourtID != courtID || b.Date != date {
 			continue
 		}
-		if b.Status == entity.BookingStatusPending || b.Status == entity.BookingStatusConfirmed {
+		if isActiveStatus(b.Status) {
 			out = append(out, b)
 		}
 	}
@@ -438,5 +445,5 @@ func fakeMinutes(hhmm string) int {
 
 // isActiveStatus reports whether a booking holds court time.
 func isActiveStatus(s entity.BookingStatus) bool {
-	return s == entity.BookingStatusPending || s == entity.BookingStatusConfirmed
+	return s != entity.BookingStatusCancelled
 }

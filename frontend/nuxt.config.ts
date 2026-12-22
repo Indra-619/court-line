@@ -20,6 +20,9 @@ export default defineNuxtConfig({
     },
 
     runtimeConfig: {
+        // API address used during server-side rendering (NUXT_API_BASE_SERVER).
+        // Empty means the same address the browser uses.
+        apiBaseServer: '',
         public: {
             apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8080'
         }

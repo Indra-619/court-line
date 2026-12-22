@@ -36,28 +36,32 @@ type AuthFetchOptions = Omit<FetchOptions, 'method'> & { method?: HttpMethod }
 export const useAuth = () => {
     const user = useState<User | null>('user', () => null)
     const token = useState<string>('token', () => '')
+    // False until the saved session has been checked. Pages wait for it before
+    // deciding whether the visitor is logged in.
+    const authReady = useState<boolean>('authReady', () => false)
     const isLoggedIn = computed(() => !!token.value && !!user.value)
 
     const config = useRuntimeConfig()
 
     // Initialize from localStorage on client
-    const initAuth = () => {
+    const initAuth = async () => {
         if (import.meta.client) {
             const savedToken = localStorage.getItem('auth_token')
             if (savedToken) {
                 token.value = savedToken
-                fetchCurrentUser()
+                await fetchCurrentUser()
             }
+            authReady.value = true
         }
     }
 
     // Set tokens after OAuth callback or session refresh
-    const setToken = (newToken: string) => {
+    const setToken = async (newToken: string) => {
         token.value = newToken
         if (import.meta.client) {
             localStorage.setItem('auth_token', newToken)
         }
-        fetchCurrentUser()
+        await fetchCurrentUser()
     }
 
     // Clear all local auth state
@@ -71,21 +75,36 @@ export const useAuth = () => {
 
     // Rotate the session using the HttpOnly refresh cookie. The server
     // rotates the cookie too, so a replayed cookie is rejected.
-    const refreshSession = async (): Promise<boolean> => {
+    const rotate = async (): Promise<boolean> => {
+        // Another tab may have rotated the session already: reuse its token
+        // instead of presenting a cookie that has since been replaced.
+        const saved = localStorage.getItem('auth_token')
+        if (saved && saved !== token.value) {
+            token.value = saved
+            return true
+        }
         try {
             const response = await $fetch<SessionTokens>(`${config.public.apiBase}/auth/refresh`, {
                 method: 'POST',
                 credentials: 'include'
             })
             token.value = response.data.token
-            if (import.meta.client) {
-                localStorage.setItem('auth_token', response.data.token)
-            }
+            localStorage.setItem('auth_token', response.data.token)
             return true
         } catch {
             clearAuthState()
             return false
         }
+    }
+
+    // Only one rotation at a time: shared within this tab, and locked across
+    // tabs where the browser supports it.
+    const refreshSession = (): Promise<boolean> => {
+        const app = useNuxtApp() as unknown as { _refreshing?: Promise<boolean> | null }
+        app._refreshing ??= Promise.resolve(
+            navigator.locks ? navigator.locks.request('auth-refresh', rotate) : rotate()
+        ).finally(() => { app._refreshing = null })
+        return app._refreshing
     }
 
     // Authenticated fetch: injects the Authorization header and retries once
@@ -138,16 +157,15 @@ export const useAuth = () => {
         window.location.href = `${config.public.apiBase}/auth/google`
     }
 
-    // Logout: revoke the session server-side, then always clear local state
+    // Logout: revoke the session server-side, then always clear local state.
+    // authFetch refreshes an expired access token first, so the refresh token
+    // is revoked even after the tab has been idle.
     const logout = async () => {
         if (token.value) {
             try {
-                await $fetch(`${config.public.apiBase}/auth/logout`, {
+                await authFetch(`${config.public.apiBase}/auth/logout`, {
                     method: 'POST',
-                    credentials: 'include',
-                    headers: {
-                        Authorization: `Bearer ${token.value}`
-                    }
+                    credentials: 'include'
                 })
             } catch {
                 // Server revocation is best-effort; local state is cleared regardless
@@ -168,6 +186,7 @@ export const useAuth = () => {
         user,
         token,
         isLoggedIn,
+        authReady,
         initAuth,
         setToken,
         refreshSession,

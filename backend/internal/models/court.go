@@ -26,7 +26,7 @@ type CreateCourtInput struct {
 	Type         string   `json:"type" binding:"required"`
 	Location     string   `json:"location" binding:"required"`
 	Description  string   `json:"description"`
-	PricePerHour float64  `json:"pricePerHour" binding:"required"`
+	PricePerHour *float64 `json:"pricePerHour" binding:"required,gte=0"`
 	ImageURL     string   `json:"imageUrl"`
 	Facilities   []string `json:"facilities"`
 }
@@ -39,7 +39,7 @@ type UpdateCourtInput struct {
 	Type         string   `json:"type" binding:"required"`
 	Location     string   `json:"location" binding:"required"`
 	Description  string   `json:"description"`
-	PricePerHour float64  `json:"pricePerHour" binding:"required"`
+	PricePerHour *float64 `json:"pricePerHour" binding:"required,gte=0"`
 	ImageURL     string   `json:"imageUrl"`
 	Facilities   []string `json:"facilities"`
 	IsAvailable  *bool    `json:"isAvailable"`

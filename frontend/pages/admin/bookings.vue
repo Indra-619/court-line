@@ -4,7 +4,11 @@
       <h1 class="page-title">Admin: Bookings</h1>
       <p class="page-subtitle">Confirm, complete, and review all court bookings</p>
 
-      <div v-if="!isLoggedIn" class="empty-state">
+      <div v-if="!authReady" class="loading-container">
+        <div class="spinner"></div>
+      </div>
+
+      <div v-else-if="!isLoggedIn" class="empty-state">
         <p>Please login to access the admin dashboard.</p>
         <button @click="loginWithGoogle" class="btn btn-primary">Login with Google</button>
       </div>
@@ -64,6 +68,14 @@
                   :disabled="busyId === booking.id"
                   @click="setStatus(booking, 'completed')"
                 >Complete</button>
+                <button
+                  v-if="booking.status === 'pending' || booking.status === 'confirmed'"
+                  class="btn-action btn-reject"
+                  :disabled="busyId === booking.id"
+                  @click="setStatus(booking, 'cancelled')"
+                >
+                  Reject
+                </button>
                 <span v-if="booking.status === 'cancelled' || booking.status === 'completed'" class="muted">—</span>
               </td>
             </tr>
@@ -86,7 +98,7 @@
 
 <script setup>
 const config = useRuntimeConfig()
-const { isLoggedIn, user, loginWithGoogle, authFetch } = useAuth()
+const { isLoggedIn, authReady, user, loginWithGoogle, authFetch } = useAuth()
 
 const bookings = ref([])
 const courts = ref({})
@@ -134,6 +146,7 @@ const fetchBookings = async () => {
 }
 
 const setStatus = async (booking, status) => {
+  if (status === 'cancelled' && !confirm(`Reject the booking for ${booking.customerName}?`)) return
   busyId.value = booking.id
   actionMessage.value = null
   try {
@@ -160,13 +173,17 @@ const nextPage = () => {
   fetchBookings()
 }
 
-onMounted(async () => {
+const loadDashboard = async () => {
   if (isLoggedIn.value && user.value?.role === 'admin') {
     await Promise.all([fetchCourts(), fetchBookings()])
   } else {
     loading.value = false
   }
-})
+}
+
+watch(authReady, (ready) => {
+  if (ready) loadDashboard()
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -235,9 +252,13 @@ onMounted(async () => {
 .status-cancelled { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
 .status-completed { background: rgba(99, 102, 241, 0.2); color: #6366f1; }
 
+/* Stays a table cell so its row border lines up with the others. */
 .actions-cell {
-  display: flex;
-  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.actions-cell .btn-action {
+  margin-right: 0.5rem;
 }
 
 .btn-action {
@@ -258,6 +279,12 @@ onMounted(async () => {
   background: rgba(99, 102, 241, 0.15);
   color: #6366f1;
   border-color: rgba(99, 102, 241, 0.4);
+}
+
+.btn-reject {
+  color: var(--color-error);
+  border-color: var(--color-surface-light);
+  background: transparent;
 }
 
 .btn-action:disabled {

@@ -251,7 +251,7 @@ paths:
     delete:
       tags: [bookings]
       summary: Cancel your booking
-      description: Only the owner can cancel. Completed bookings cannot be cancelled. Writes are rate limited.
+      description: Only the owner can cancel. Completed or already finished bookings cannot be cancelled. Writes are rate limited.
       security: [{ bearerAuth: [] }]
       responses:
         "200":
@@ -281,7 +281,7 @@ paths:
     patch:
       tags: [admin]
       summary: Confirm or complete a booking
-      description: Transitions are pending to confirmed or completed, and confirmed to completed. Concurrent changes return 409. Each change is audit-logged.
+      description: Transitions are pending to confirmed, completed or cancelled, and confirmed to completed or cancelled. Concurrent changes return 409. Each change is audit-logged.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -293,7 +293,7 @@ paths:
               type: object
               required: [status]
               properties:
-                status: { type: string, enum: [confirmed, completed] }
+                status: { type: string, enum: [confirmed, completed, cancelled] }
       responses:
         "200":
           description: Status updated.
@@ -305,6 +305,7 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+
 
 components:
   securitySchemes:

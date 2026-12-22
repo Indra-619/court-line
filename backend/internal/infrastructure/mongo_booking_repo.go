@@ -30,10 +30,15 @@ func NewMongoBookingRepository(client *mongo.Client, dbName string) *MongoBookin
 	}
 }
 
-// occupiesCourt reports whether a status holds court time. Only pending and
-// confirmed bookings do; cancelling a booking releases its minutes.
+// occupiesCourt reports whether a status holds court time. Every booking
+// except a cancelled one does: completing a booking must not free its minutes
+// for someone else.
 func occupiesCourt(status entity.BookingStatus) bool {
-	return status == entity.BookingStatusPending || status == entity.BookingStatusConfirmed
+	switch status {
+	case entity.BookingStatusPending, entity.BookingStatusConfirmed, entity.BookingStatusCompleted:
+		return true
+	}
+	return false
 }
 
 func (r *MongoBookingRepository) FindAll(ctx context.Context, page repository.Page) ([]*entity.Booking, error) {
@@ -71,7 +76,10 @@ func (r *MongoBookingRepository) FindByCourtID(ctx context.Context, courtID, dat
 	}
 	filter := bson.M{"courtId": objID}
 	if date != "" {
+		// A single day is a schedule lookup: cancelled bookings would only
+		// crowd real ones out of the page.
 		filter["date"] = date
+		filter["status"] = bson.M{"$ne": string(models.BookingStatusCancelled)}
 	}
 	return r.findPage(ctx, filter, page)
 }
@@ -87,6 +95,7 @@ func (r *MongoBookingRepository) FindActiveByCourtAndDate(ctx context.Context, c
 		"status": bson.M{"$in": []string{
 			string(models.BookingStatusPending),
 			string(models.BookingStatusConfirmed),
+			string(models.BookingStatusCompleted),
 		}},
 	}
 	return r.find(ctx, filter)
@@ -95,7 +104,8 @@ func (r *MongoBookingRepository) FindActiveByCourtAndDate(ctx context.Context, c
 // findPage returns one window of a filtered list, ordered by _id so pages
 // are stable across requests.
 func (r *MongoBookingRepository) findPage(ctx context.Context, filter bson.M, page repository.Page) ([]*entity.Booking, error) {
-	cursor, err := r.coll.Find(ctx, filter, pageOptions(page))
+	// Newest first, so a fresh booking is on the first page.
+	cursor, err := r.coll.Find(ctx, filter, pageOptions(page).SetSort(bson.D{{Key: "_id", Value: -1}}))
 	if err != nil {
 		return nil, err
 	}
