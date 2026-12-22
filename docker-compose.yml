@@ -4,7 +4,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080" # loopback only; publish through an HTTPS reverse proxy
     environment:
       - PORT=8080
       - MONGODB_URI=mongodb://mongo:27017/booklapangan
@@ -33,7 +33,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - NUXT_PUBLIC_API_BASE=http://localhost:8080
       # Server-side rendering runs inside this container, where localhost is not the API.

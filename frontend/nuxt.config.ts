@@ -6,11 +6,14 @@ export default defineNuxtConfig({
 
     css: ['~/assets/css/main.css'],
 
-    // Headers for every page. A Content-Security-Policy is not set here yet:
+    // Headers for every page. A script policy is not set here yet:
     // Nuxt injects inline scripts, so it needs per-request nonces first.
     routeRules: {
         '/**': {
             headers: {
+                // No script-src yet (Nuxt inlines scripts), but the page cannot be
+                // framed, rebased, or made to post a form elsewhere.
+                'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'",
                 'X-Content-Type-Options': 'nosniff',
                 'X-Frame-Options': 'DENY',
                 'Referrer-Policy': 'strict-origin-when-cross-origin',

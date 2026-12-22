@@ -69,7 +69,7 @@ func (h *CourtHandler) CreateCourt(c *gin.Context) {
 
 	var input models.CreateCourtInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid court payload"})
 		return
 	}
 

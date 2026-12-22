@@ -32,6 +32,7 @@
           type="date" 
           class="form-input"
           :min="minDate"
+          :max="maxDate"
           required
         />
       </div>
@@ -108,6 +109,8 @@ watch(() => user.value, (newUser) => {
 const pad = (n) => String(n).padStart(2, '0')
 const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const minDate = computed(() => localDate(new Date()))
+// The API accepts bookings up to 90 days ahead.
+const maxDate = computed(() => localDate(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)))
 
 const timeSlots = computed(() => {
   const slots = []

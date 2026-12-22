@@ -26,6 +26,9 @@ const (
 	closeMinute       = 23 * 60
 	minBookingMinutes = 60
 	maxNameLength     = 100
+	// Limits that stop one account from holding the whole schedule.
+	maxDaysAhead      = 90
+	maxActiveBookings = 10
 )
 
 var phonePattern = regexp.MustCompile(`^\+?[0-9][0-9 -]{6,18}$`)
@@ -74,7 +77,8 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 
 	var input models.CreateBookingInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		// The decoder's message names internal types; keep it out of responses.
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid booking details"})
 		return
 	}
 
@@ -85,6 +89,10 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	}
 	if validate.IsPastDate(input.Date, nowFn()) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Booking date cannot be in the past"})
+		return
+	}
+	if input.Date > nowFn().AddDate(0, 0, maxDaysAhead).Format("2006-01-02") {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Bookings open at most 90 days ahead"})
 		return
 	}
 	if !validate.ValidateClock(input.StartTime) || !validate.ValidateClock(input.EndTime) {
@@ -181,6 +189,24 @@ func (h *BookingHandler) CreateBooking(c *gin.Context) {
 	}
 
 	now := nowFn()
+	// The newest page is enough: older bookings cannot push an account over.
+	mine, err := h.bookings.FindByUserID(ctx, userID, repository.Page{Limit: maxListLimit})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check existing bookings"})
+		return
+	}
+	upcoming := 0
+	for _, b := range mine {
+		if (b.Status == entity.BookingStatusPending || b.Status == entity.BookingStatusConfirmed) &&
+			b.Date >= now.Format("2006-01-02") {
+			upcoming++
+		}
+	}
+	if upcoming >= maxActiveBookings {
+		c.JSON(http.StatusConflict, gin.H{"error": "You already have 10 upcoming bookings"})
+		return
+	}
+
 	booking := &entity.Booking{
 		CourtID:       input.CourtID,
 		UserID:        userID,
