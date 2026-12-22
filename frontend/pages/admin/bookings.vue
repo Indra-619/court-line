@@ -1,8 +1,8 @@
 <template>
   <div class="admin-page">
     <div class="container">
-      <h1 class="page-title">Admin: Bookings</h1>
-      <p class="page-subtitle">Confirm, complete, and review all court bookings</p>
+      <h1 class="page-title">Admin dashboard</h1>
+      <p class="page-subtitle">See which courts are busiest and who booked them</p>
 
       <div v-if="!authReady" class="loading-container">
         <div class="spinner"></div>
@@ -25,11 +25,50 @@
 
       <div v-else-if="error" class="error-state">{{ error }}</div>
 
-      <div v-else-if="bookings.length === 0" class="empty-state">
-        <p>No bookings yet.</p>
-      </div>
+      <template v-else>
+      <section class="popular">
+        <h2 class="section-title">Most booked courts</h2>
+        <p class="section-note">All time, not counting cancelled bookings. Select a court to see who booked it.</p>
 
-      <div v-else class="admin-table-wrap">
+        <ol class="rank-list">
+          <li v-for="(row, index) in courtStats" :key="row.id">
+            <button
+              type="button"
+              class="rank-row"
+              :class="{ 'rank-active': selectedCourt === row.id }"
+              :aria-pressed="selectedCourt === row.id"
+              @click="selectCourt(row.id)"
+            >
+              <span class="rank-number">{{ index + 1 }}</span>
+              <span class="rank-name">{{ row.name }}</span>
+              <span class="rank-bar"><span :style="{ width: `${row.share}%` }"></span></span>
+              <span class="rank-count">{{ row.count }} {{ row.count === 1 ? 'booking' : 'bookings' }}</span>
+              <span class="rank-meta">{{ formatHours(row.hours) }} h · Rp {{ formatPrice(row.value) }}</span>
+            </button>
+          </li>
+        </ol>
+      </section>
+
+      <section>
+        <div class="list-header">
+          <h2 class="section-title">
+            {{ selectedCourt ? `Bookings for ${courtName(selectedCourt)}` : 'All bookings' }}
+          </h2>
+          <button v-if="selectedCourt" type="button" class="btn btn-secondary btn-sm" @click="selectCourt('')">
+            Show all courts
+          </button>
+        </div>
+
+        <div v-if="selectedCourt && customers.length" class="customers">
+          <span class="customers-label">Who booked:</span>
+          <span v-for="customer in customers" :key="customer.key" class="customer-chip">
+            {{ customer.name }} · {{ customer.phone }} <strong>{{ customer.count }}×</strong>
+          </span>
+        </div>
+
+        <p v-if="filtered.length === 0" class="section-note">No bookings for this court yet.</p>
+
+        <div v-else class="admin-table-wrap">
         <table class="admin-table">
           <thead>
             <tr>
@@ -43,7 +82,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="booking in bookings" :key="booking.id">
+            <tr v-for="booking in visible" :key="booking.id">
               <td>
                 <div class="customer-name">{{ booking.customerName }}</div>
                 <div class="customer-phone">{{ booking.customerPhone }}</div>
@@ -84,10 +123,12 @@
 
         <div class="pager">
           <button class="btn btn-secondary btn-sm" :disabled="offset === 0" @click="prevPage">Previous</button>
-          <span class="pager-info">Showing {{ bookings.length }} (offset {{ offset }})</span>
-          <button class="btn btn-secondary btn-sm" :disabled="bookings.length < limit" @click="nextPage">Next</button>
+          <span class="pager-info">{{ offset + 1 }}–{{ offset + visible.length }} of {{ filtered.length }}</span>
+          <button class="btn btn-secondary btn-sm" :disabled="offset + limit >= filtered.length" @click="nextPage">Next</button>
         </div>
-      </div>
+        </div>
+      </section>
+      </template>
 
       <div v-if="actionMessage" :class="['action-message', `action-${actionMessage.type}`]">
         {{ actionMessage.text }}
@@ -109,6 +150,58 @@ const actionMessage = ref(null)
 const limit = 50
 const offset = ref(0)
 
+const selectedCourt = ref('')
+
+const formatHours = (hours) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(hours)
+const toMinutes = (clock) => {
+  const [h, m] = clock.split(':').map(Number)
+  return h * 60 + m
+}
+
+// Every court, busiest first, including those nobody has booked yet.
+const courtStats = computed(() => {
+  const rows = new Map(
+    Object.values(courts.value).map((c) => [c.id, { id: c.id, name: c.name, count: 0, hours: 0, value: 0 }])
+  )
+  for (const b of bookings.value) {
+    if (!rows.has(b.courtId)) {
+      rows.set(b.courtId, { id: b.courtId, name: courtName(b.courtId), count: 0, hours: 0, value: 0 })
+    }
+    if (b.status === 'cancelled') continue
+    const row = rows.get(b.courtId)
+    row.count += 1
+    row.hours += (toMinutes(b.endTime) - toMinutes(b.startTime)) / 60
+    row.value += b.totalPrice
+  }
+  const list = [...rows.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  const top = Math.max(1, ...list.map((r) => r.count))
+  return list.map((r) => ({ ...r, share: (r.count / top) * 100 }))
+})
+
+const filtered = computed(() =>
+  selectedCourt.value ? bookings.value.filter((b) => b.courtId === selectedCourt.value) : bookings.value
+)
+const visible = computed(() => filtered.value.slice(offset.value, offset.value + limit))
+
+// People who booked the selected court, most frequent first. The phone number
+// tells apart two customers who share a name.
+const customers = computed(() => {
+  const people = new Map()
+  for (const b of filtered.value) {
+    if (b.status === 'cancelled') continue
+    const key = `${b.customerName}|${b.customerPhone}`
+    const person = people.get(key) || { key, name: b.customerName, phone: b.customerPhone, count: 0 }
+    person.count += 1
+    people.set(key, person)
+  }
+  return [...people.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+})
+
+const selectCourt = (id) => {
+  selectedCourt.value = selectedCourt.value === id ? '' : id
+  offset.value = 0
+}
+
 const formatPrice = (price) => new Intl.NumberFormat('id-ID').format(price)
 
 const formatDate = (dateStr) => {
@@ -129,14 +222,19 @@ const fetchCourts = async () => {
   }
 }
 
+// The statistics need every booking, so read all pages (the API caps one at 100).
 const fetchBookings = async () => {
   loading.value = true
   error.value = ''
   try {
-    const response = await authFetch(
-      `${config.public.apiBase}/api/admin/bookings?limit=${limit}&offset=${offset.value}`
-    )
-    bookings.value = response.data || []
+    const all = []
+    for (let from = 0; ; from += 100) {
+      const response = await authFetch(`${config.public.apiBase}/api/admin/bookings?limit=100&offset=${from}`)
+      const data = response.data || []
+      all.push(...data)
+      if (data.length < 100) break
+    }
+    bookings.value = all
   } catch (err) {
     error.value = err?.data?.error || 'Failed to load bookings (admin access required).'
     bookings.value = []
@@ -165,12 +263,10 @@ const setStatus = async (booking, status) => {
 
 const prevPage = () => {
   offset.value = Math.max(0, offset.value - limit)
-  fetchBookings()
 }
 
 const nextPage = () => {
   offset.value += limit
-  fetchBookings()
 }
 
 const loadDashboard = async () => {
@@ -187,6 +283,116 @@ watch(authReady, (ready) => {
 </script>
 
 <style scoped>
+.section-title {
+  font-size: 1.25rem;
+}
+
+.section-note {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.popular {
+  margin-bottom: 2.5rem;
+}
+
+.rank-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.rank-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(8rem, 14rem) 1fr 7rem 12rem;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rank-row:hover,
+.rank-active {
+  border-color: var(--color-primary);
+}
+
+.rank-active {
+  box-shadow: inset 4px 0 0 var(--color-primary);
+}
+
+.rank-number,
+.rank-meta {
+  color: var(--color-text-muted);
+}
+
+.rank-name,
+.rank-count {
+  font-weight: 600;
+}
+
+.rank-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--color-surface-light);
+  overflow: hidden;
+}
+
+.rank-bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-primary);
+}
+
+.list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.customers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.875rem;
+}
+
+.customers-label {
+  color: var(--color-text-muted);
+}
+
+.customer-chip {
+  padding: 0.3rem 0.75rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+}
+
+@media (max-width: 800px) {
+  .rank-row {
+    grid-template-columns: 1.5rem 1fr auto;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .rank-bar,
+  .rank-meta {
+    grid-column: 2 / -1;
+  }
+}
+
 .admin-page {
   padding-top: 2rem;
   padding-bottom: 4rem;
@@ -283,8 +489,8 @@ watch(authReady, (ready) => {
 
 .btn-reject {
   color: var(--color-error);
-  border-color: var(--color-surface-light);
-  background: transparent;
+  border-color: var(--color-border);
+  background: var(--color-surface);
 }
 
 .btn-action:disabled {
