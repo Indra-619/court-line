@@ -3,7 +3,7 @@ module github.com/Indra-619/court-line/backend
 go 1.27.5
 
 require (
-	github.com/gin-contrib/cors v1.7.11
+	github.com/gin-contrib/cors v1.7.12
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/xuri/excelize/v2 v2.11.1
